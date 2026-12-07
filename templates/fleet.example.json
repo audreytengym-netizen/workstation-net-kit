@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "comment": "Optional Layer 2 fleet list for `wnk fleet` and macOS WardWidget.app. Copy to ~/.config/workstation-net-kit/fleet.json (never commit).",
+  "hosts": [
+    {
+      "id": "mac",
+      "name": "Mac",
+      "ssh": null,
+      "expected_country": "US"
+    },
+    {
+      "id": "linux-hub",
+      "name": "Linux Hub",
+      "ssh": "linux-hub",
+      "verify_cmd": "~/.local/bin/wnk verify --offline",
+      "expected_country": "US"
+    },
+    {
+      "id": "win-laptop",
+      "name": "Win Laptop",
+      "ssh": "win-laptop",
+      "verify_cmd": "C:\\Users\\youruser\\workstation-net-kit\\bin\\wnk.cmd verify --offline",
+      "expected_country": "US"
+    }
+  ]
+}

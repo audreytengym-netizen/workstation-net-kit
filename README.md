@@ -115,6 +115,8 @@ cd workstation-net-kit
 ```bash
 cp templates/vps-nodes.example.yaml ~/.config/workstation-net-kit/vps-nodes.yaml
 # Edit ~/.config/workstation-net-kit/vps-nodes.yaml with YOUR VPS endpoints & credentials
+# (Already have a hand-tuned mihomo config? Split it locally without touching git:)
+#   wnk import-mihomo --from ~/.config/mihomo/config.yaml
 wnk render \
   --config ~/.config/workstation-net-kit/machine.json \
   --nodes-file ~/.config/workstation-net-kit/vps-nodes.yaml \
@@ -160,7 +162,7 @@ wnk widget --app     # opens a compact 420×660 frameless popup window (reuses e
 wnk widget --open    # or open in default browser; Windows: .\bin\wnk.cmd widget --app
 ```
 
-**Optional native macOS menu-bar & floating mini-widget** (`LSUIElement=true`, `NSRunningApplication` single-instance guard, 30s/120s adaptive polling, zero side-effect verification):
+**Optional native macOS menu-bar & floating mini-widget** (`LSUIElement=true`, `NSRunningApplication` single-instance guard, frosted `.hudWindow`, pin-on-top, 30s/120s adaptive polling, standalone 1-host or multi-machine `wnk fleet` view via `templates/fleet.example.json`, optional `wnk app-guard` quick launch):
 
 ```bash
 ./widgets/macos/build-macos-widget.sh --out ~/Applications

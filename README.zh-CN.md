@@ -102,7 +102,8 @@ cd workstation-net-kit
 
 ```bash
 cp templates/vps-nodes.example.yaml ~/.config/workstation-net-kit/vps-nodes.yaml
-# 把占位 IP 和密码换成你自己的 VPS 信息，然后渲染最终配置：
+# 把占位 IP 和密码换成你自己的 VPS 信息（若本机已有现成 mihomo 配置，可直接一键拆分导入本机：
+#   wnk import-mihomo --from ~/.config/mihomo/config.yaml ）
 wnk render \
   --config ~/.config/workstation-net-kit/machine.json \
   --nodes-file ~/.config/workstation-net-kit/vps-nodes.yaml \
@@ -141,7 +142,7 @@ wnk widget --app    # 以 420×660 紧凑独立浮窗打开（推荐）；Window
 wnk widget --open   # 或在默认浏览器中打开
 ```
 
-**macOS 用户还可一键编译原生菜单栏 + 悬浮卡片小组件**（纯 SwiftUI/AppKit、无 Dock 图标、`NSRunningApplication` 单实例保护、30s/120s 自适应轮询、零副作用校验）：
+**macOS 用户还可一键编译原生菜单栏 + 悬浮毛玻璃小组件**（纯 SwiftUI/AppKit、无 Dock 图标、`NSRunningApplication` 单实例保护、置顶开关、30s/120s 自适应轮询；单机开箱即用，本地配置 `templates/fleet.example.json` → `~/.config/workstation-net-kit/fleet.json` 后自动切换为多机同屏 `wnk fleet` 面板，并支持受控 App 一键安全启动）：
 
 ```bash
 ./widgets/macos/build-macos-widget.sh --out ~/Applications

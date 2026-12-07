@@ -62,8 +62,12 @@ def _load_sibling(name: str, filename: str):
 def _sanitize_cfg(cfg: dict) -> dict:
     clean = copy.deepcopy(cfg)
     proxy = clean.get("proxy")
-    if isinstance(proxy, dict) and proxy.get("controller_secret"):
-        proxy["controller_secret"] = "***REDACTED***"
+    if isinstance(proxy, dict):
+        if proxy.get("controller_secret"):
+            proxy["controller_secret"] = "***REDACTED***"
+        # Never expose local private node or overlay paths/contents to browser preview
+        proxy.pop("nodes_file", None)
+        proxy.pop("overlay_file", None)
     return clean
 
 

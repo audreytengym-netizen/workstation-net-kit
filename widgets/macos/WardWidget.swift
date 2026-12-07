@@ -3,98 +3,95 @@ import Foundation
 import SwiftUI
 
 // WardWidget.swift — Sanitized native macOS menu-bar & floating mini-widget for workstation-net-kit.
-// Key safeguards encoded from real production issues:
-//   1. Single-instance lock via NSRunningApplication (never spawns duplicate menu-bar HUDs).
-//   2. Adaptive polling: 30s when floating card is visible, 120s when hidden, immediate refresh on re-open (>10s stale).
-//   3. Zero side-effect verification: calls `/usr/bin/python3 bin/wnk-verify.py --offline` (never invokes Tailscale.app).
+// Supports both Standalone (1 machine) and optional Fleet (N machines via local ~/.config/workstation-net-kit/fleet.json).
+// Key safeguards encoded from production lessons:
+//   1. Strict single-instance guard via NSRunningApplication (never spawns duplicate HUDs).
+//   2. Adaptive polling: 30s when floating HUD is visible, 120s when hidden, immediate refresh on reopen (>10s stale).
+//   3. Zero side-effect verification via `/usr/bin/python3 bin/wnk-fleet-probe.py` (never invokes Tailscale.app).
+//   4. Optional generic Guarded App launch via `bin/wnk-app-guard.py` (driven by local machine.json `guarded_app`).
 
-struct VerifyMihomo: Decodable {
-    let port: Int?
-    let listening: Bool?
-    let controller_ok: Bool?
-    let runtime_mode: String?
-    let pinned_group: String?
-    let pinned_now: String?
-    let pinned_ok: Bool?
-    let alive_nodes: Int?
-    let direct_fallback_groups: [String]?
-    let topology_cycles: [String]?
+struct FleetSummary: Decodable {
+    let total: Int
+    let ok: Int
+    let warnings: Int
+    let errors: Int
 }
 
-struct VerifyTailscale: Decodable {
-    let installed: Bool?
-    let source: String?
-    let status_ok: Bool?
-    let exit_active: Bool?
-}
-
-struct VerifyRouter: Decodable {
-    let kind: String?
-    let state: String?
-}
-
-struct VerifyIssue: Decodable, Identifiable {
-    let code: String
-    let blocking: Bool
-    let message: String
-    var id: String { code + ":" + message }
-}
-
-struct VerifyReport: Decodable {
-    let machine: String?
-    let platform: String?
-    let timestamp: Int?
+struct FleetHost: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let platform: String
+    let reachable: Bool
     let ok: Bool
+    let status: String
     let blocking_count: Int
-    let mihomo: VerifyMihomo?
-    let tailscale: VerifyTailscale?
-    let per_app_router: VerifyRouter?
-    let issues: [VerifyIssue]?
+    let warning_count: Int
+    let port: Int
+    let listening: Bool
+    let controller_ok: Bool
+    let runtime_mode: String
+    let pinned_group: String
+    let pinned_now: String?
+    let pinned_target: String
+    let pinned_ok: Bool
+    let alive_nodes: Int
+    let fail_closed_groups: Bool
+    let router_kind: String
+    let router_state: String
+    let tailscale_installed: Bool
+    let tailscale_source: String
+    let tailscale_exit: Bool
+    let remote_bypass_ok: Bool
+    let ipv6_off: Bool
+    let expected_country: String
+    let issues: [String]
+    let elapsed_ms: Int
 }
 
-enum WardState {
-    case loading
-    case ok
-    case alert
-    case unconfigured
+struct FleetReport: Decodable {
+    let mode: String
+    let collected_at: Double
+    let elapsed_ms: Int
+    let summary: FleetSummary
+    let hosts: [FleetHost]
+}
+
+struct GuardedAppConfig: Decodable {
+    let label: String?
+    let cmd: [String]?
+}
+
+struct LocalMachinePartial: Decodable {
+    let guarded_app: GuardedAppConfig?
 }
 
 @MainActor
 final class WardStore: ObservableObject {
-    @Published var state: WardState = .loading
-    @Published var hostLabel: String = Host.current().localizedName ?? "workstation"
-    @Published var stamp: String = "CHECK"
-    @Published var headline: String = "Checking local ward…"
-    @Published var proxyLine: String = "—"
-    @Published var egressLine: String = "—"
-    @Published var routerLine: String = "—"
-    @Published var tailscaleLine: String = "—"
-    @Published var issues: [VerifyIssue] = []
-    @Published var lastUpdated: Date?
-    @Published var isBusy: Bool = false
-    @Published var pollLabel: String = "120s bg"
-
-    var onStatusChange: ((WardState, Int) -> Void)?
-
-    private let visibleInterval: TimeInterval = 30
-    private let hiddenInterval: TimeInterval = 120
-    private let staleRefocusThreshold: TimeInterval = 10
-    private var timer: Timer?
-    private var isPanelVisible: Bool = false
-
-    func setPanelVisible(_ visible: Bool) {
-        isPanelVisible = visible
-        pollLabel = visible ? "30s" : "120s bg"
-        rescheduleTimer()
-        if visible {
-            let stale = lastUpdated.map { Date().timeIntervalSince($0) > staleRefocusThreshold } ?? true
-            if stale {
-                refresh()
-            }
-        }
+    @Published var report: FleetReport?
+    @Published var isRefreshing = false
+    @Published var lastUpdatedText = "Checking ward…"
+    @Published var actionNotice: String?
+    @Published var actionIsError = false
+    @Published var isPinned = true {
+        didSet { onPinChanged?(isPinned) }
     }
+    @Published var expandedHostID: String?
+    @Published var guardedAppLabel: String?
+    @Published var guardedAppCmd: [String] = []
+    @Published var antifyInstalled = false
+
+    var onPinChanged: ((Bool) -> Void)?
+    var onSummaryChanged: ((FleetSummary?, String) -> Void)?
+
+    private let visibleInterval: TimeInterval = 30.0
+    private let hiddenInterval: TimeInterval = 120.0
+    private let staleThreshold: TimeInterval = 10.0
+    private var timer: Timer?
+    private var lastSuccessTime: Date?
+    private var isWindowVisible = true
 
     func start() {
+        reloadLocalOptions()
         refresh()
         rescheduleTimer()
     }
@@ -104,9 +101,20 @@ final class WardStore: ObservableObject {
         timer = nil
     }
 
+    func setWindowVisible(_ visible: Bool) {
+        isWindowVisible = visible
+        rescheduleTimer()
+        if visible {
+            let stale = lastSuccessTime.map { Date().timeIntervalSince($0) > staleThreshold } ?? true
+            if stale {
+                refresh()
+            }
+        }
+    }
+
     private func rescheduleTimer() {
         timer?.invalidate()
-        let interval = isPanelVisible ? visibleInterval : hiddenInterval
+        let interval = isWindowVisible ? visibleInterval : hiddenInterval
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
@@ -114,20 +122,20 @@ final class WardStore: ObservableObject {
         }
     }
 
-    private static func resolveVerifyScript() -> String? {
+    private static func resolveRepoDir() -> String? {
         let fm = FileManager.default
         var candidates: [String] = []
         if let envRepo = ProcessInfo.processInfo.environment["WNK_REPO_DIR"], !envRepo.isEmpty {
-            candidates.append((envRepo as NSString).appendingPathComponent("bin/wnk-verify.py"))
+            candidates.append(envRepo)
         }
         if let plistRepo = Bundle.main.object(forInfoDictionaryKey: "WNKRepoDir") as? String, !plistRepo.isEmpty {
-            candidates.append((plistRepo as NSString).appendingPathComponent("bin/wnk-verify.py"))
+            candidates.append(plistRepo)
         }
         let home = NSHomeDirectory()
-        candidates.append("\(home)/.local/share/workstation-net-kit/bin/wnk-verify.py")
-        candidates.append("\(home)/workstation-net-kit/bin/wnk-verify.py")
-        candidates.append("\(home)/projects/workstation-net-kit/bin/wnk-verify.py")
-        return candidates.first(where: { fm.isReadableFile(atPath: $0) })
+        candidates.append("\(home)/.local/share/workstation-net-kit")
+        candidates.append("\(home)/workstation-net-kit")
+        candidates.append("\(home)/projects/workstation-net-kit")
+        return candidates.first(where: { fm.isReadableFile(atPath: ($0 as NSString).appendingPathComponent("bin/wnk-fleet-probe.py")) })
     }
 
     private static func resolveConfigPath() -> String {
@@ -137,33 +145,38 @@ final class WardStore: ObservableObject {
         return "\(NSHomeDirectory())/.config/workstation-net-kit/machine.json"
     }
 
-    func refresh() {
-        guard !isBusy else { return }
-        let configPath = Self.resolveConfigPath()
-        guard FileManager.default.isReadableFile(atPath: configPath) else {
-            state = .unconfigured
-            stamp = "INIT"
-            headline = "Run bootstrap to create machine.json"
-            issues = []
-            lastUpdated = Date()
-            onStatusChange?(state, 0)
-            return
+    func reloadLocalOptions() {
+        antifyInstalled = FileManager.default.fileExists(atPath: "/Applications/Antify.app")
+        let cfgPath = Self.resolveConfigPath()
+        if let data = FileManager.default.contents(atPath: cfgPath),
+           let parsed = try? JSONDecoder().decode(LocalMachinePartial.self, from: data),
+           let ga = parsed.guarded_app,
+           let cmd = ga.cmd, !cmd.isEmpty {
+            guardedAppLabel = ga.label ?? "Safe Launch App"
+            guardedAppCmd = cmd
+        } else {
+            guardedAppLabel = nil
+            guardedAppCmd = []
         }
-        guard let scriptPath = Self.resolveVerifyScript() else {
-            state = .alert
-            stamp = "SETUP"
-            headline = "Set WNK_REPO_DIR to locate bin/wnk-verify.py"
-            issues = []
-            lastUpdated = Date()
-            onStatusChange?(state, 1)
-            return
-        }
+    }
 
-        isBusy = true
+    func refresh() {
+        guard !isRefreshing else { return }
+        reloadLocalOptions()
+        guard let repoDir = Self.resolveRepoDir() else {
+            lastUpdatedText = "Set WNK_REPO_DIR"
+            actionIsError = true
+            actionNotice = "Cannot locate bin/wnk-fleet-probe.py"
+            return
+        }
+        let scriptPath = (repoDir as NSString).appendingPathComponent("bin/wnk-fleet-probe.py")
+        let cfgPath = Self.resolveConfigPath()
+        isRefreshing = true
+
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            proc.arguments = [scriptPath, "--config", configPath, "--offline"]
+            proc.arguments = [scriptPath, "--config", cfgPath]
             let outPipe = Pipe()
             let errPipe = Pipe()
             proc.standardOutput = outPipe
@@ -171,222 +184,389 @@ final class WardStore: ObservableObject {
             proc.standardInput = FileHandle.nullDevice
 
             var outData = Data()
-            var errText = ""
+            var errMsg: String?
             do {
                 try proc.run()
-                let deadline = DispatchTime.now() + .seconds(8)
                 let group = DispatchGroup()
                 group.enter()
                 DispatchQueue.global(qos: .utility).async {
                     outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                    errText = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
                     proc.waitUntilExit()
+                    if proc.terminationStatus != 0 {
+                        errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
                     group.leave()
                 }
-                if group.wait(timeout: deadline) == .timedOut {
+                if group.wait(timeout: .now() + .seconds(15)) == .timedOut {
                     proc.terminate()
-                    errText = "wnk-verify timed out (8s)"
+                    errMsg = "probe timed out (15s)"
                 }
             } catch {
-                errText = error.localizedDescription
+                errMsg = error.localizedDescription
             }
 
-            let decoded = try? JSONDecoder().decode(VerifyReport.self, from: outData)
+            let decoded = try? JSONDecoder().decode(FleetReport.self, from: outData)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.isBusy = false
-                self.lastUpdated = Date()
-                if let rep = decoded {
-                    self.applyReport(rep)
+                self.isRefreshing = false
+                if let decoded {
+                    self.report = decoded
+                    let now = Date()
+                    self.lastSuccessTime = now
+                    let fmt = DateFormatter()
+                    fmt.dateFormat = "HH:mm:ss"
+                    let cadence = self.isWindowVisible ? "30s" : "120s"
+                    self.lastUpdatedText = "\(fmt.string(from: now)) · \(cadence) · \(decoded.elapsed_ms)ms"
+                    let country = decoded.hosts.first?.expected_country ?? ""
+                    self.onSummaryChanged?(decoded.summary, country)
                 } else {
-                    self.state = .alert
-                    self.stamp = "ERR"
-                    self.headline = errText.isEmpty ? "Verify output unreadable" : errText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.issues = []
-                    self.onStatusChange?(self.state, 1)
+                    self.lastUpdatedText = "Probe error: \(errMsg ?? "unreadable output")"
                 }
             }
         }
     }
 
-    private func applyReport(_ rep: VerifyReport) {
-        if let m = rep.machine {
-            hostLabel = "\(m) · \(rep.platform ?? "darwin")"
+    func launchGuardedApp() {
+        guard !guardedAppCmd.isEmpty, let repoDir = Self.resolveRepoDir() else { return }
+        let guardScript = (repoDir as NSString).appendingPathComponent("bin/wnk-app-guard.py")
+        let cfgPath = Self.resolveConfigPath()
+        let cmd = guardedAppCmd
+        let label = guardedAppLabel ?? "App"
+
+        actionIsError = false
+        actionNotice = "Checking anti-leak gate before launching \(label)…"
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            proc.arguments = [guardScript, "--config", cfgPath, "--"] + cmd
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            proc.standardInput = FileHandle.nullDevice
+
+            var failed = false
+            var msg = ""
+            do {
+                try proc.run()
+                let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+                failed = proc.terminationStatus != 0
+                let outStr = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                msg = failed ? (errStr.isEmpty ? "Blocked by fail-closed gate" : errStr) : (outStr.isEmpty ? "Launched \(label) safely" : outStr)
+            } catch {
+                failed = true
+                msg = error.localizedDescription
+            }
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.actionIsError = failed
+                self.actionNotice = msg
+                self.refresh()
+            }
         }
-        let ml = rep.mihomo
-        let port = ml?.port ?? 7897
-        let up = (ml?.listening == true) ? "UP" : "DOWN"
-        let modeNote = (ml?.runtime_mode != nil && ml?.runtime_mode != "rule") ? " (\(ml?.runtime_mode ?? "?")!)" : ""
-        proxyLine = ":\(port) \(up)\(modeNote)"
+    }
 
-        let group = ml?.pinned_group ?? "AI-EGRESS"
-        let now = ml?.pinned_now ?? "?"
-        egressLine = "\(group) → \(now) (\(ml?.alive_nodes ?? 0))"
-
-        let rt = rep.per_app_router
-        routerLine = "\(rt?.kind ?? "none") · \(rt?.state ?? "—")"
-
-        let ts = rep.tailscale
-        if ts?.installed != true {
-            tailscaleLine = "not installed"
-        } else if ts?.exit_active == true {
-            tailscaleLine = "\(ts?.source ?? "ts") · EXIT ON!"
-        } else if ts?.status_ok == false {
-            tailscaleLine = "\(ts?.source ?? "ts") · unknown"
+    func openAntify() {
+        let url = URL(fileURLWithPath: "/Applications/Antify.app")
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            actionIsError = false
+            actionNotice = "Opened Antify (ensure HTTP upstream + Kill Switch enabled for stubborn apps)"
         } else {
-            tailscaleLine = "\(ts?.source ?? "ts") · exit off"
+            actionIsError = true
+            actionNotice = "/Applications/Antify.app not found"
         }
-
-        issues = (rep.issues ?? []).filter { $0.blocking }
-        if rep.ok {
-            state = .ok
-            stamp = "ALL CLEAR"
-            headline = "Ward stable · all gates passed"
-        } else {
-            state = .alert
-            stamp = "\(rep.blocking_count) BLOCK"
-            headline = issues.first?.message ?? "Blocking network issue detected"
-        }
-        onStatusChange?(state, rep.blocking_count)
     }
 }
 
-private struct WardCardView: View {
-    @ObservedObject var store: WardStore
-    let onClose: () -> Void
-    let onQuit: () -> Void
+struct VisualEffectBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .hudWindow
+        v.blendingMode = .behindWindow
+        v.state = .active
+        return v
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
 
-    private var accentColor: Color {
-        switch store.state {
-        case .ok: return Color(red: 0.02, green: 0.59, blue: 0.41)
-        case .alert: return Color(red: 0.75, green: 0.07, blue: 0.24)
-        case .unconfigured: return Color(red: 0.71, green: 0.33, blue: 0.04)
-        case .loading: return Color(red: 0.01, green: 0.52, blue: 0.78)
+struct WardHUDView: View {
+    @ObservedObject var store: WardStore
+
+    private func statusColor(_ status: String) -> Color {
+        switch status {
+        case "ok": return .green
+        case "warn": return .orange
+        default: return .red
         }
     }
 
-    private var formattedTime: String {
-        guard let d = store.lastUpdated else { return "—" }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f.string(from: d)
+    private func routerColor(_ state: String) -> Color {
+        switch state {
+        case "active": return .green
+        case "not-configured": return .secondary
+        case "standby-or-stopped", "standby-svc-only": return .orange
+        default: return .red
+        }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Rectangle()
-                .fill(accentColor)
-                .frame(height: 3)
+        ZStack {
+            VisualEffectBackground().ignoresSafeArea()
 
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("workstation-net-kit")
-                        .font(.system(size: 13, weight: .bold))
-                    Text(store.hostLabel)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                Text(store.stamp)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(accentColor)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .background(accentColor.opacity(0.14))
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(accentColor.opacity(0.6), lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-            }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
+            VStack(spacing: 10) {
+                headerView
 
-            Divider()
-
-            Text(store.headline)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-
-            if !store.issues.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(store.issues.prefix(3)) { issue in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(issue.code)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundStyle(accentColor)
-                            Text(issue.message)
-                                .font(.system(size: 10.5))
-                                .lineLimit(2)
+                if let notice = store.actionNotice {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: store.actionIsError ? "hand.raised.fill" : "checkmark.shield.fill")
+                            .foregroundStyle(store.actionIsError ? Color.orange : Color.green)
+                            .font(.system(size: 11))
+                            .padding(.top, 1)
+                        Text(notice)
+                            .font(.system(size: 11))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button {
+                            store.actionNotice = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
                         }
-                        .padding(6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(accentColor.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 8).fill((store.actionIsError ? Color.orange : Color.green).opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke((store.actionIsError ? Color.orange : Color.green).opacity(0.28), lineWidth: 0.75))
+                }
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        if let hosts = store.report?.hosts {
+                            ForEach(hosts) { host in
+                                hostCard(host)
+                            }
+                        } else {
+                            VStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("Checking network ward status…")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 36)
+                        }
                     }
                 }
-                .padding(.horizontal, 13)
-                .padding(.bottom, 8)
+
+                footerView
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+        }
+        .frame(minWidth: 356, minHeight: 240)
+    }
+
+    private var headerView: some View {
+        HStack(spacing: 8) {
+            let s = store.report?.summary
+            let allOk = (s != nil) && (s!.errors == 0) && (s!.ok == s!.total)
+            let hasWarn = (s?.warnings ?? 0) > 0
+            let shieldColor: Color = s == nil ? .secondary : (allOk && !hasWarn ? .green : (allOk ? .orange : .red))
+
+            Image(systemName: allOk ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(shieldColor)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(headerTitle(s))
+                    .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 5) {
+                    Text(store.lastUpdatedText)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                    if store.isRefreshing {
+                        ProgressView().controlSize(.mini)
+                    }
+                }
             }
 
-            Divider()
+            Spacer()
 
-            VStack(spacing: 6) {
-                hudRow("Local Proxy", store.proxyLine)
-                hudRow("Pinned Egress", store.egressLine)
-                hudRow("Per-App Router", store.routerLine)
-                hudRow("Tailscale", store.tailscaleLine)
+            Button {
+                store.isPinned.toggle()
+            } label: {
+                Image(systemName: store.isPinned ? "pin.fill" : "pin.slash")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(store.isPinned ? Color.accentColor : Color.secondary)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Color.primary.opacity(store.isPinned ? 0.10 : 0.05)))
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 9)
+            .buttonStyle(.plain)
+            .help(store.isPinned ? "Pinned on top (click to unpin)" : "Pin widget on top")
 
-            Divider()
+            Button {
+                store.refresh()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Color.primary.opacity(0.06)))
+            }
+            .buttonStyle(.plain)
+            .disabled(store.isRefreshing)
+            .help("Refresh status now")
+        }
+    }
 
-            HStack(spacing: 8) {
-                Text("\(formattedTime) · \(store.pollLabel)")
+    private func headerTitle(_ s: FleetSummary?) -> String {
+        guard let s else { return "workstation-net-kit" }
+        if s.errors > 0 {
+            return "Ward Alert · \(s.ok)/\(s.total) OK"
+        }
+        if s.warnings > 0 {
+            return "\(s.ok)/\(s.total) OK · \(s.warnings) warn"
+        }
+        let cc = store.report?.hosts.first?.expected_country ?? ""
+        return cc.isEmpty ? "All Clear · \(s.ok)/\(s.total)" : "All Clear · \(s.ok)/\(s.total) \(cc)"
+    }
+
+    private func hostCard(_ h: FleetHost) -> some View {
+        let isExpanded = store.expandedHostID == h.id
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(statusColor(h.status))
+                    .frame(width: 8, height: 8)
+                Text(h.name)
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text(h.platform)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
-                Spacer()
-                Button(store.isBusy ? "…" : "Refresh") {
-                    store.refresh()
+                Spacer(minLength: 4)
+                if h.reachable && h.controller_ok {
+                    Text("\(h.pinned_now ?? "?") (\(h.alive_nodes))")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(h.pinned_ok ? Color.green : Color.red)
+                } else {
+                    Text(h.reachable ? "proxy err" : "offline")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.red)
+                }
+            }
+
+            HStack(spacing: 5) {
+                chip(text: ":\(h.port) \(h.listening ? "UP" : "DOWN")", color: h.listening ? .green : .red)
+                chip(text: h.fail_closed_groups ? "Fail-Closed" : "Leak Risk", color: h.fail_closed_groups ? .green : .red)
+                chip(text: "\(h.router_kind): \(h.router_state)", color: routerColor(h.router_state))
+                Spacer(minLength: 0)
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+
+            if !h.issues.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(h.issues.prefix(3), id: \.self) { iss in
+                        Text("• \(iss)")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            if isExpanded {
+                Divider().opacity(0.4)
+                HStack(spacing: 10) {
+                    Text("TS \(h.tailscale_exit ? "EXIT!" : h.tailscale_source)")
+                        .foregroundStyle(h.tailscale_exit ? Color.red : Color.secondary)
+                    Text("Bypass \(h.remote_bypass_ok ? "✓" : "✗")")
+                    Text("IPv6 \(h.ipv6_off ? "Off" : "On")")
+                    Spacer()
+                    Text("\(h.elapsed_ms)ms")
+                }
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.055)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(
+                    h.status == "error" ? Color.red.opacity(0.45) :
+                    h.status == "warn" ? Color.orange.opacity(0.35) :
+                    Color.primary.opacity(0.08),
+                    lineWidth: 0.75
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                store.expandedHostID = isExpanded ? nil : h.id
+            }
+        }
+    }
+
+    private func chip(text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(color.opacity(0.13)))
+            .lineLimit(1)
+    }
+
+    private var footerView: some View {
+        HStack(spacing: 8) {
+            if let label = store.guardedAppLabel, !store.guardedAppCmd.isEmpty {
+                Button {
+                    store.launchGuardedApp()
+                } label: {
+                    Label(label, systemImage: "sparkles")
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+
+            if store.antifyInstalled {
+                Button("Antify") {
+                    store.openAntify()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(store.isBusy)
-
-                Button("Hide", action: onClose)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                Button("Quit", action: onQuit)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-        }
-        .frame(width: 344)
-        .background(.regularMaterial)
-    }
 
-    private func hudRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
             Spacer()
-            Text(value)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.middle)
+
+            Button("Quit") {
+                NSApp.terminate(nil)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
         }
     }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var panel: NSPanel!
     private let store = WardStore()
@@ -407,35 +587,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = statusItem.button {
-            btn.title = "WNK"
+            btn.image = NSImage(systemSymbolName: "shield.lefthalf.filled", accessibilityDescription: "WardWidget")
+            btn.title = " …"
+            btn.imagePosition = .imageLeading
             btn.action = #selector(togglePanel)
             btn.target = self
         }
 
-        let card = WardCardView(
-            store: store,
-            onClose: { [weak self] in self?.hidePanel() },
-            onQuit: { NSApp.terminate(nil) }
+        let host = NSHostingView(rootView: WardHUDView(store: store))
+        panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 376, height: 472),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel, .utilityWindow],
+            backing: .buffered,
+            defer: false
         )
-        let host = NSHostingController(rootView: card)
-        panel = NSPanel(contentViewController: host)
-        panel.styleMask = [.titled, .closable, .nonactivatingPanel, .fullSizeContentView]
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        panel.title = "workstation-net-kit"
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
+        panel.isReleasedWhenClosed = false
+        panel.titlebarAppearsTransparent = true
+        panel.delegate = self
+        panel.contentView = host
 
-        store.onStatusChange = { [weak self] st, blocking in
+        if let screen = NSScreen.main?.visibleFrame {
+            panel.setFrameOrigin(NSPoint(x: screen.maxX - 392, y: screen.maxY - 492))
+        }
+
+        store.onPinChanged = { [weak self] pinned in
+            self?.panel.level = pinned ? .floating : .normal
+            self?.panel.isFloatingPanel = pinned
+        }
+        store.onSummaryChanged = { [weak self] summary, country in
             guard let btn = self?.statusItem.button else { return }
-            switch st {
-            case .ok: btn.title = "● WNK"
-            case .alert: btn.title = "▲ WNK(\(blocking))"
-            case .unconfigured: btn.title = "○ WNK"
-            case .loading: btn.title = "… WNK"
+            guard let s = summary else {
+                btn.title = " …"
+                return
+            }
+            let icon = (s.errors == 0 && s.ok == s.total) ? "checkmark.shield.fill" : "exclamationmark.shield.fill"
+            btn.image = NSImage(systemSymbolName: icon, accessibilityDescription: "WardWidget")
+            if s.errors > 0 {
+                btn.title = " \(s.ok)/\(s.total)!"
+            } else if s.warnings > 0 {
+                btn.title = " \(s.ok)/\(s.total)·\(s.warnings)"
+            } else {
+                let tag = country.isEmpty ? "OK" : country
+                btn.title = " \(s.ok)/\(s.total) \(tag)"
             }
         }
+
+        panel.orderFrontRegardless()
         store.start()
     }
 
@@ -445,26 +646,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func togglePanel() {
         if panel.isVisible {
-            hidePanel()
+            panel.orderOut(nil)
+            store.setWindowVisible(false)
         } else {
-            showPanel()
+            panel.orderFrontRegardless()
+            NSApp.activate(ignoringOtherApps: true)
+            store.setWindowVisible(true)
         }
     }
 
-    private func showPanel() {
-        if let btn = statusItem.button, let win = btn.window {
-            let rect = win.convertToScreen(btn.frame)
-            let x = rect.midX - panel.frame.width / 2
-            let y = rect.minY - panel.frame.height - 6
-            panel.setFrameOrigin(NSPoint(x: max(12, x), y: max(12, y)))
-        }
-        panel.orderFrontRegardless()
-        store.setPanelVisible(true)
-    }
-
-    private func hidePanel() {
-        panel.orderOut(nil)
-        store.setPanelVisible(false)
+    func windowWillClose(_ notification: Notification) {
+        store.setWindowVisible(false)
     }
 }
 

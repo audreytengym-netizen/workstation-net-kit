@@ -5,9 +5,11 @@
 #   wnk init [--name NAME] [--os darwin|linux|windows] [--router antify|proxybridge|system-proxy|none]
 #            [--remote-desktop sunlogin|todesk|rustdesk|none] [--port 7897] [--config FILE] [--force]
 #   wnk render [wnk-render.py args...]
+#   wnk import-mihomo [wnk-import.py args...]
 #   wnk apply|confirm|rollback|plan|recover-if-expired|chrome-policy [wnk-safe-apply.py args...]
 #   wnk verify [wnk-verify.py args...]
-#   wnk widget|ui [--port 8788] [--config FILE] [--open]
+#   wnk fleet [wnk-fleet-probe.py args...]
+#   wnk widget|ui [--port 8788] [--config FILE] [--open] [--app]
 #   wnk app-guard [wnk-app-guard.py args...]
 #   wnk mesh [wnk-mesh.py args...]
 #   wnk lint [wnk-privacy-lint.py args...]
@@ -100,11 +102,13 @@ print(f"     os={os_norm}, per_app_router={router}, remote_desktop_bypass={args.
 print("     Next: edit your VPS nodes locally, then run `wnk render --config ... --out ...`")
 PYEOF
     ;;
-  render)      exec "$PY" "$BIN_DIR/wnk-render.py" "$@" ;;
+  render)        exec "$PY" "$BIN_DIR/wnk-render.py" "$@" ;;
+  import-mihomo) exec "$PY" "$BIN_DIR/wnk-import.py" "$@" ;;
   plan|apply|confirm|rollback|recover-if-expired|chrome-policy)
-               exec "$PY" "$BIN_DIR/wnk-safe-apply.py" "$CMD" "$@" ;;
-  verify)      exec "$PY" "$BIN_DIR/wnk-verify.py" "$@" ;;
-  widget|ui)   exec "$PY" "$BIN_DIR/wnk-ui.py" "$@" ;;
+                 exec "$PY" "$BIN_DIR/wnk-safe-apply.py" "$CMD" "$@" ;;
+  verify)        exec "$PY" "$BIN_DIR/wnk-verify.py" "$@" ;;
+  fleet)         exec "$PY" "$BIN_DIR/wnk-fleet-probe.py" "$@" ;;
+  widget|ui)     exec "$PY" "$BIN_DIR/wnk-ui.py" "$@" ;;
   app-guard)   exec "$PY" "$BIN_DIR/wnk-app-guard.py" "$@" ;;
   mesh)        exec "$PY" "$BIN_DIR/wnk-mesh.py" "$@" ;;
   lint)        exec "$PY" "$BIN_DIR/wnk-privacy-lint.py" "$@" ;;
