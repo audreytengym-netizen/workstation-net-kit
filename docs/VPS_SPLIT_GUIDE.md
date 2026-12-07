@@ -49,8 +49,9 @@
 # 1. 解锁（若已锁定）
 wnk unlock-config ~/.config/mihomo-split/config.yaml
 
-# 2. 用 mihomo -t 校验语法（注意新版需按节点写 client-fingerprint: chrome，不要用已废弃的 global-client-fingerprint）
-mihomo -t -f ~/.config/mihomo-split/config.yaml
+# 2. 用 mihomo -t 校验语法（Linux 若装的是 verge-mihomo 请改用 verge-mihomo -t；新版按节点写 client-fingerprint: chrome）
+MIHOMO_BIN="$(command -v verge-mihomo || command -v mihomo)"
+"$MIHOMO_BIN" -t -f ~/.config/mihomo-split/config.yaml
 
 # 3. 上不可变/只读锁（macOS: chflags uchg | Linux: chattr +i | Windows: attrib +R）
 wnk lock-config ~/.config/mihomo-split/config.yaml

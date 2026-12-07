@@ -41,9 +41,10 @@ Use this skill when setting up **one independent workstation** (macOS, Linux, or
    - **macOS (14+)**: Install Antify (`brew tap cyberlesterr/antify && brew trust --cask cyberlesterr/antify/antify && brew install --cask antify`), approve Network Extension in System Settings, set `defaultMode: direct`, upstream `HTTP 127.0.0.1:<port>`, `killSwitch: true` for stubborn apps. Launch stubborn apps via `wnk app-guard -- open -a <App>`.
    - **Windows**: Run Administrator PowerShell `.\bootstrap\setup-windows.ps1 -RegisterProxyBridgeTask` so `ProxyBridge_CLI.exe` runs headless under `SYSTEM` (do not rely on idle `ProxyBridgeSvc`).
    - **Linux**: Verify Kernel ≥ 5.11 + `/sys/kernel/btf/vmlinux` + `cgroup2fs` (not WSL), then launch `sudo ProxyBridge --profile ~/.config/workstation-net-kit/rendered/safe-failclosed.pbprofile`.
-8. **Run the deterministic verification gate**:
+8. **Run the deterministic verification gate (and optional compact single-instance widget)**:
    ```bash
    wnk verify --gate --pretty
    wnk verify --live --gate --pretty
+   wnk widget --app   # optional compact floating status widget (single-instance, 30s/120s adaptive polling)
    ```
-   Report the exact pass/fail JSON summary and any remaining manual steps (e.g. macOS System Settings approval).
+   Report the exact pass/fail JSON summary and any remaining manual steps (e.g. macOS System Settings approval). Never launch duplicate status widget instances if the host already runs a dedicated network HUD.

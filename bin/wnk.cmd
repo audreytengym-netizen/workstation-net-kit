@@ -29,6 +29,7 @@ if /I "%CMD%"=="rollback"          "%PY%" "%BIN_DIR%wnk-safe-apply.py" rollback 
 if /I "%CMD%"=="recover-if-expired" "%PY%" "%BIN_DIR%wnk-safe-apply.py" recover-if-expired %* & exit /b %ERRORLEVEL%
 if /I "%CMD%"=="chrome-policy"     "%PY%" "%BIN_DIR%wnk-safe-apply.py" chrome-policy %* & exit /b %ERRORLEVEL%
 if /I "%CMD%"=="verify"            "%PY%" "%BIN_DIR%wnk-verify.py" %* & exit /b %ERRORLEVEL%
+if /I "%CMD%"=="widget"            "%PY%" "%BIN_DIR%wnk-ui.py" %* & exit /b %ERRORLEVEL%
 if /I "%CMD%"=="ui"                "%PY%" "%BIN_DIR%wnk-ui.py" %* & exit /b %ERRORLEVEL%
 if /I "%CMD%"=="app-guard"         "%PY%" "%BIN_DIR%wnk-app-guard.py" %* & exit /b %ERRORLEVEL%
 if /I "%CMD%"=="mesh"              "%PY%" "%BIN_DIR%wnk-mesh.py" %* & exit /b %ERRORLEVEL%
@@ -37,6 +38,6 @@ if /I "%CMD%"=="lock-config"       attrib +R "%~1" & exit /b %ERRORLEVEL%
 if /I "%CMD%"=="unlock-config"     attrib -R "%~1" & exit /b %ERRORLEVEL%
 
 :usage
-echo Usage: wnk.cmd ^<render^|plan^|apply^|confirm^|rollback^|recover-if-expired^|chrome-policy^|verify^|ui^|app-guard^|mesh^|lint^|lock-config^|unlock-config^> [args...]
+echo Usage: wnk.cmd ^<render^|plan^|apply^|confirm^|rollback^|recover-if-expired^|chrome-policy^|verify^|widget^|ui^|app-guard^|mesh^|lint^|lock-config^|unlock-config^> [args...]
 echo Note: On Windows, initialize machine.json via .\bootstrap\setup-windows.ps1
 exit /b 0

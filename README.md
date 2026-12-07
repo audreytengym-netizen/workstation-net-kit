@@ -15,7 +15,7 @@
 ![Safety Fuse](https://img.shields.io/badge/Rollback%20Fuse-60s%20Auto%20Rewind-fbbf24?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)
 
-[**🌸 简体中文指南 (README.zh-CN.md)**](README.zh-CN.md) · [**📖 14 Boss Pitfalls (中文避坑魔导书)**](docs/PITFALLS.md) · [**🗺️ Architecture**](docs/ARCHITECTURE.md) · [**🛡️ ProxyBridge & Antify**](docs/PROXYBRIDGE_ANTIFY.md) · [**🚀 VPS Split Guide**](docs/VPS_SPLIT_GUIDE.md) · [**🔒 Privacy Gate**](docs/PRIVACY_CHECKLIST.md)
+[**🌸 简体中文指南 (README.zh-CN.md)**](README.zh-CN.md) · [**📖 19 Boss Pitfalls (中文避坑魔导书)**](docs/PITFALLS.md) · [**🗺️ Architecture**](docs/ARCHITECTURE.md) · [**🛡️ ProxyBridge & Antify**](docs/PROXYBRIDGE_ANTIFY.md) · [**🚀 VPS Split Guide**](docs/VPS_SPLIT_GUIDE.md) · [**🔒 Privacy Gate**](docs/PRIVACY_CHECKLIST.md)
 
 </div>
 
@@ -66,7 +66,7 @@ flowchart LR
 
 | Layer | Role in Your Party | Core Commands & Files | Required? |
 |---|---|---|---|
-| **Layer 1 · Single-Machine Ward** | Independent network & anti-leak stack for **1 machine** (VPS split routing, per-app ProxyBridge/Antify, 60s rollback fuse, deterministic gate, offline anime tactical UI, stubborn-app launcher) | `wnk init`, `wnk render`, `wnk apply --fuse 60`, `wnk verify --gate`, `wnk ui`, `wnk app-guard` | **Core** |
+| **Layer 1 · Single-Machine Ward** | Independent network & anti-leak stack for **1 machine** (VPS split routing, per-app ProxyBridge/Antify, 60s rollback fuse, deterministic gate, compact offline anime mini-widget, optional macOS menu-bar widget, stubborn-app launcher) | `wnk init`, `wnk render`, `wnk apply --fuse 60`, `wnk verify --gate`, `wnk widget --app`, `wnk app-guard` | **Core** |
 | **Layer 2 · Optional Multi-Machine Mesh** | Connects **2..N machines** with LAN-first SSH + automatic Tailscale fallback, SSH-banner verification, 60s/20s anti-penalty cache, Windows admin-key ACL fix, optional `ntfy` template | `wnk mesh init-key / apply / test`, `wnk-ssh-reach.py`, `templates/peers.example.conf` | **Optional** |
 
 ---
@@ -134,10 +134,10 @@ wnk plan
 wnk apply --fuse 60
 # -> Open a FRESH terminal or SSH session and run the printed `confirm` command!
 
-# 3. Run the deterministic verification gate or open the offline-ready local UI (127.0.0.1:8788):
+# 3. Run the deterministic verification gate or pop open the compact offline mini-widget (single-instance):
 wnk verify --gate --pretty
 wnk verify --live --gate --pretty
-wnk ui --open
+wnk widget --app
 ```
 
 ### Step 4 · (Optional) Link a 2nd / 3rd Machine via Layer 2 Mesh
@@ -151,32 +151,42 @@ wnk mesh test  --peers ~/.config/workstation-net-kit/peers.conf --self macbook
 
 ---
 
-## 🖥️ Local Offline Anime-Tactical Console (`wnk ui`)
+## 🖥️ Compact Anime Mini-Widget (`wnk widget`) & Native macOS Menu-Bar Widget
 
-Need a visual overview even when your proxy or internet is down? Launch the zero-dependency loopback dashboard on `127.0.0.1:8788` (works 100% offline, supports **Atelier Light / Night Terminal** themes and **ZH / EN** switch, and automatically redacts all controller secrets & fuse tokens):
+Need an at-a-glance status HUD without opening a sprawling webpage or spawning duplicate apps? Launch the compact floating **anime-tactical mini-widget** on `127.0.0.1:8788` (zero dependencies, 100% offline, **single-instance lock**, **30s visible / 120s hidden adaptive polling**, collapsible detail drawers, **Atelier Light / Night Terminal**, **ZH / EN**, and server-side secret redaction):
 
 ```bash
-wnk ui --open   # Windows: .\bin\wnk.cmd ui --open
+wnk widget --app     # opens a compact 420×660 frameless popup window (reuses existing instance!)
+wnk widget --open    # or open in default browser; Windows: .\bin\wnk.cmd widget --app
 ```
 
-<img src="assets/ui-preview.png" alt="workstation-net-kit local anime-tactical UI preview" width="100%" />
+**Optional native macOS menu-bar & floating mini-widget** (`LSUIElement=true`, `NSRunningApplication` single-instance guard, 30s/120s adaptive polling, zero side-effect verification):
+
+```bash
+./widgets/macos/build-macos-widget.sh --out ~/Applications
+```
+
+<p align="center">
+  <img src="assets/ui-preview.png" alt="workstation-net-kit compact anime mini-widget preview" width="460" />
+</p>
 
 ---
 
-## ⚔️ Boss-Level Pitfalls Encoded as Structural Guards
+## ⚔️ 19 Boss-Level Pitfalls Encoded as Structural Guards
 
-Full breakdown of all 14 pitfalls lives in [**docs/PITFALLS.md**](docs/PITFALLS.md). Here are the biggest traps this toolkit eliminates automatically:
+Full breakdown of all **19 battle-tested pitfalls** lives in [**docs/PITFALLS.md**](docs/PITFALLS.md). Here are the biggest traps this toolkit eliminates automatically:
 
 | # | Boss Pitfall | Structural Guard in `workstation-net-kit` |
 |---|---|---|
 | **01** | Windows `ProxyBridgeSvc.exe` shows `RUNNING` but loads **zero rules** without GUI | `-RegisterProxyBridgeTask` runs `ProxyBridge_CLI.exe` via `SYSTEM` task; `wnk verify` flags `standby-svc-only` |
-| **02** | macOS polling `Tailscale.app/Contents/MacOS/Tailscale` causes a **15s restart loop** | `wnk verify` passively reads `WidgetStatusData.json` and resolves symlinks before touching any binary |
-| **03** | Antify `SOCKS5` sends `8.8.8.8:53` as raw IP → **DNS leaks to secondary VPS** | Recommends `HTTP` upstream + pins `IP-CIDR,8.8.8.8/32,<AI-EGRESS>,no-resolve` above `MATCH` |
-| **04** | Shell `if nc -z 127.0.0.1 7897` turns a 1s restart into a **Fail-Open IP leak** | Unconditional `HTTP_PROXY`/`HTTPS_PROXY` + `unset ALL_PROXY`; `wnk verify` blocks `shell-proxy-fail-open` |
-| **05** | `DOMAIN-SUFFIX,google.com` shadows `stun.l.google.com,REJECT` silently | `wnk render` pins UDP 443/STUN REJECT at top; `wnk verify` catches `google-stun-shadowed` |
-| **06** | Chrome silently ignores deprecated `WebRtcIPHandlingPolicy` | Uses real `WebRtcIPHandling` + `WebRtcIPHandlingUrl` + `DnsOverHttpsMode: off` across Chrome & Chromium |
-| **07** | Editing proxy over SSH / remote desktop locks you out permanently | `wnk apply` verifies port + reads back remote-desktop bypass + arms detached 60s rollback watcher |
-| **08** | OpenSSH 10 `PerSourcePenalties` & TUN fake TCP SYN-ACK | `wnk-ssh-reach.py --ssh` verifies `SSH-` banner + caches atomically (60s/20s) |
+| **02** | macOS polling `Tailscale.app/Contents/MacOS/Tailscale` causes a **15s restart loop** | `wnk verify` checks dual-stack kernel routes (`ifconfig` + `route -n get`) & passive `WidgetStatusData.json`, never calling `Tailscale.app` |
+| **03** | Antify `SOCKS5` sends `8.8.8.8:53` as raw IP → **DNS leaks to secondary VPS** | Recommends `HTTP` upstream + places `IP-CIDR,8.8.8.8/32,<AI-EGRESS>,no-resolve` in Stage 3 (after protected AI domains) |
+| **04** | Shell `if nc -z 127.0.0.1 7897` turns a 1s restart into a **Fail-Open IP leak** | Unconditional `HTTP_PROXY`/`HTTPS_PROXY` + `unset ALL_PROXY`; `wnk verify` scans `ZDOTDIR` + full zsh chain |
+| **05** | `IP-CIDR` / `DOMAIN-KEYWORD` before protected AI domains breaks routing & triggers `no-resolve` bugs | Four-Stage Strict Rule Ordering in `wnk render`; `wnk verify` blocks `cidr-or-keyword-before-protected` & `google-stun-shadowed` |
+| **06** | Multi-hop indirect `DIRECT`/`COMPATIBLE`/`PASS` fallback or `mode: direct` silently leaks traffic | Three-color DFS topology audit + `/configs` port-ownership & `mode: rule` gate in `wnk verify` & `wnk app-guard` |
+| **07** | Chrome silently ignores deprecated `WebRtcIPHandlingPolicy` | Uses real `WebRtcIPHandling` + `WebRtcIPHandlingUrl` + `DnsOverHttpsMode: off` across Chrome & Chromium |
+| **08** | Editing proxy over SSH / remote desktop locks you out permanently | `wnk apply` verifies port + reads back remote-desktop bypass + arms detached 60s rollback watcher |
+| **09** | Duplicate HUD instances & aggressive background polling drain CPU / clutter the desktop | Cross-platform single-instance lock (`flock`/`msvcrt` + macOS `NSRunningApplication`) + 30s/120s adaptive polling |
 
 ---
 

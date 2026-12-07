@@ -51,10 +51,23 @@ class TestRender(unittest.TestCase):
         self.assertTrue(parsed["stun_udp_reject"])
         self.assertFalse(parsed["google_stun_shadowed"])
         self.assertEqual(parsed["missing_google_pinned"], [])
+        self.assertEqual(parsed["cidr_before_protected"], [])
         self.assertEqual(parsed["missing_remote_bypass"], [])
         self.assertFalse(parsed["dns_local_plain"])
         self.assertTrue(parsed["geoip_cn_no_resolve"])
         self.assertTrue(parsed["client_fingerprint_ok"])
+
+        # Four-Stage Strict Rule Ordering: Stage 2 protected domains MUST precede Stage 3 IP-CIDR,
+        # and Stage 3 IP-CIDR MUST precede Stage 4 GEOIP/MATCH.
+        idx_openai = yml.index("DOMAIN-SUFFIX,openai.com,AI-EGRESS")
+        idx_google = yml.index("DOMAIN-SUFFIX,google.com,AI-EGRESS")
+        idx_dns_cidr = yml.index("IP-CIDR,8.8.8.8/32,AI-EGRESS,no-resolve")
+        idx_geoip = yml.index("GEOIP,CN,DIRECT,no-resolve")
+        idx_match = yml.index("MATCH,MEDIA")
+        self.assertLess(idx_openai, idx_dns_cidr)
+        self.assertLess(idx_google, idx_dns_cidr)
+        self.assertLess(idx_dns_cidr, idx_geoip)
+        self.assertLess(idx_geoip, idx_match)
 
     def test_clean_ai_group_and_port_1080_and_secret_escaping(self) -> None:
         cfg = copy.deepcopy(self.cfg)

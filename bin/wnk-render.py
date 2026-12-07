@@ -244,30 +244,18 @@ proxy-groups:
 {media_lines}
 {clean_group_block}
 rules:
-  # 1. Anti-leak UDP blocks MUST stay ABOVE google.com and all generic rules (prevents STUN/QUIC shadowing).
+  # Stage 1: Top UDP/STUN anti-leak blocks & local/remote-desktop domain bypasses
+  # (MUST sit ABOVE google.com so STUN is never shadowed, and ZERO IP-CIDR before Stage 2).
   - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
   - AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT
   - AND,((NETWORK,UDP),(DST-PORT,5349)),REJECT
   - AND,((NETWORK,UDP),(DST-PORT,19302)),REJECT
   - DOMAIN-SUFFIX,stun.l.google.com,REJECT
   - DOMAIN-SUFFIX,stun.cloudflare.com,REJECT
-
-  # 2. Local LAN, loopback, and Tailscale CGNAT MUST stay DIRECT (never tunnel internal mesh traffic).
-  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
-  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
-  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
-  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
-  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
   - DOMAIN-SUFFIX,ts.net,DIRECT
   - DOMAIN-SUFFIX,local,DIRECT
-
-  # 3. Remote-desktop bypass (keeps headless/remote machines reachable even if proxy drops).
 {rd_rules}\
-  # 4. Pin raw 8.8.8.8/32 & 1.1.1.1/32 to primary AI lane (guards against SOCKS5 remoteDNS split-brain).
-  - IP-CIDR,8.8.8.8/32,{pinned_group},no-resolve
-  - IP-CIDR,1.1.1.1/32,{pinned_group},no-resolve
-
-  # 5. OpenAI / Gemini / Google OAuth & API domains (all 4 Google roots pinned together above MATCH).
+  # Stage 2: Protected AI & Google OAuth core domains (zero preceding IP-CIDR/DOMAIN-KEYWORD).
   - DOMAIN-SUFFIX,openai.com,{pinned_group}
   - DOMAIN-SUFFIX,chatgpt.com,{pinned_group}
   - DOMAIN-SUFFIX,oaistatic.com,{pinned_group}
@@ -279,8 +267,6 @@ rules:
   - DOMAIN-SUFFIX,googleapis.com,{pinned_group}
   - DOMAIN-SUFFIX,gstatic.com,{pinned_group}
   - DOMAIN-SUFFIX,googleusercontent.com,{pinned_group}
-
-  # 6. Claude / Anthropic ecosystem domains (isolated lane if clean_ai_group is configured).
   - DOMAIN-SUFFIX,anthropic.com,{clean_group}
   - DOMAIN-SUFFIX,claude.ai,{clean_group}
   - DOMAIN-SUFFIX,claude.com,{clean_group}
@@ -292,15 +278,23 @@ rules:
   - DOMAIN-SUFFIX,anthropic.com.cdn.cloudflare.net,{clean_group}
   - DOMAIN-SUFFIX,anthropic.auth0.com,{clean_group}
   - DOMAIN-SUFFIX,anthropic-com.ghost.io,{clean_group}
+
+  # Stage 3: All IP-CIDR rules placed AFTER protected domains and BEFORE generic GEOIP/MATCH
+  # (prevents implicit DNS lookups or CIDR preemption above protected domains).
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR,8.8.8.8/32,{pinned_group},no-resolve
+  - IP-CIDR,1.1.1.1/32,{pinned_group},no-resolve
   - IP-CIDR,160.79.104.0/21,{clean_group},no-resolve
 
-  # 7. Domestic direct endpoints (no-resolve prevents local DNS leak on non-CN domains).
+  # Stage 4: Domestic direct & high-bandwidth overseas fallback (never DIRECT on MATCH).
   - DOMAIN-SUFFIX,deepseek.com,DIRECT
   - DOMAIN-SUFFIX,bigmodel.cn,DIRECT
   - DOMAIN-SUFFIX,z.ai,DIRECT
   - GEOIP,CN,DIRECT,no-resolve
-
-  # 8. Remaining overseas traffic uses high-bandwidth MEDIA lane (never DIRECT).
   - MATCH,{media_group}
 """
 

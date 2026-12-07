@@ -3,59 +3,55 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>workstation-net-kit · 结界战术控制台</title>
+  <title>workstation-net-kit · 结界小组件</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="shell">
-    <header class="topbar">
-      <div class="brand">
-        <svg class="brand-emblem" viewBox="0 0 44 44" aria-hidden="true">
-          <polygon points="22,3 39,12.5 39,31.5 22,41 5,31.5 5,12.5" fill="none" stroke="currentColor" stroke-width="2" />
-          <polygon points="22,9 33,15.5 33,28.5 22,35 11,28.5 11,15.5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
-          <path d="M16 21.5 L20.5 26 L29 16.5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="34.5" cy="11" r="2.6" fill="var(--sakura)" />
-        </svg>
-        <div class="brand-meta">
-          <h1 class="brand-title">workstation-net-kit</h1>
-          <p class="brand-sub" data-i18n="subtitle">单机结界终端 · 127.0.0.1 本地离线运行</p>
+  <div class="widget-stage">
+    <aside class="widget" id="ward-widget" data-state="loading" aria-label="Network Ward Mini-Widget">
+      <header class="widget-bar">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+            <polygon points="14,2 25,8.2 25,19.8 14,26 3,19.8 3,8.2" fill="var(--accent-soft)" stroke="var(--ward-color)" stroke-width="1.8" />
+            <path d="M9.5 14.2 L12.8 17.5 L19 10.8" fill="none" stroke="var(--ward-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="22.2" cy="7.2" r="2.1" fill="var(--sakura)" />
+          </svg>
+          <div class="brand-copy">
+            <h1 class="brand-name">workstation-net-kit</h1>
+            <p id="val-machine" class="brand-host mono">—</p>
+          </div>
         </div>
-      </div>
 
-      <div class="controls" role="toolbar" aria-label="Console actions">
-        <button id="btn-lang" class="btn btn-ghost" type="button" title="Switch language">EN</button>
-        <button id="btn-theme" class="btn btn-ghost" type="button" title="Toggle theme">
-          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-          </svg>
-          <span id="theme-label" data-i18n="themeNight">夜间终端</span>
-        </button>
-        <button id="btn-offline" class="btn btn-secondary" type="button">
-          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span data-i18n="btnOffline">离线巡检</span>
-        </button>
-        <button id="btn-live" class="btn btn-primary" type="button">
-          <svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.75" />
-            <path d="M3.5 10h13M10 3.5a9.5 9.5 0 0 1 0 13M10 3.5a9.5 9.5 0 0 0 0 13" fill="none" stroke="currentColor" stroke-width="1.5" />
-          </svg>
-          <span data-i18n="btnLive">在线出口实测</span>
-        </button>
-      </div>
-    </header>
+        <div class="bar-actions" role="toolbar" aria-label="Widget actions">
+          <button id="btn-lang" class="icon-btn icon-btn-text" type="button" title="Switch ZH / EN" aria-label="Switch language">EN</button>
+          <button id="btn-theme" class="icon-btn" type="button" title="Toggle Atelier / Night theme" aria-label="Toggle theme">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button id="btn-offline" class="icon-btn" type="button" title="Offline verify" aria-label="Refresh offline status">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button id="btn-live" class="icon-btn icon-btn-accent" type="button" title="Live egress & fail-closed probe" aria-label="Run live egress probe">
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="M3.6 10h12.8M10 3.6a9.4 9.4 0 0 1 0 12.8M10 3.6a9.4 9.4 0 0 0 0 12.8" fill="none" stroke="currentColor" stroke-width="1.4" />
+            </svg>
+          </button>
+        </div>
+      </header>
 
-    <main class="main" id="main-content">
-      <section class="ward-banner" id="ward-banner" data-state="loading" aria-live="polite">
-        <div class="operator-figure" aria-hidden="true">
+      <section class="hero" aria-live="polite">
+        <div class="operator-badge" aria-hidden="true">
           <svg class="operator-svg" viewBox="0 0 120 120">
             <defs>
               <clipPath id="badge-hex">
                 <polygon points="60,6 108,33 108,87 60,114 12,87 12,33" />
               </clipPath>
             </defs>
-            <polygon points="60,6 108,33 108,87 60,114 12,87 12,33" fill="var(--surface-alt)" stroke="var(--ward-color)" stroke-width="2" />
+            <polygon points="60,6 108,33 108,87 60,114 12,87 12,33" fill="var(--surface-alt)" stroke="var(--ward-color)" stroke-width="2.2" />
             <g clip-path="url(#badge-hex)">
               <rect x="0" y="0" width="120" height="120" fill="var(--surface-alt)" />
               <path d="M22 118 C25 88 40 77 60 77 C80 77 95 88 98 118" fill="var(--ink)" opacity="0.92" />
@@ -92,149 +88,115 @@
               <ellipse cx="72.5" cy="59.5" rx="2.6" ry="1.2" fill="var(--sakura)" opacity="0.38" />
             </g>
             <g class="op-alert-badge">
-              <circle cx="98" cy="24" r="10" fill="var(--danger)" stroke="var(--surface)" stroke-width="2" />
-              <path d="M98 19.2 V25.2" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" />
-              <circle cx="98" cy="28.3" r="1.2" fill="#ffffff" />
+              <circle cx="98" cy="24" r="10.5" fill="var(--danger)" stroke="var(--surface)" stroke-width="2" />
+              <path d="M98 19 V25.2" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
+              <circle cx="98" cy="28.5" r="1.25" fill="#ffffff" />
             </g>
-            <polygon points="60,11 103,35.5 103,84.5 60,109 17,84.5 17,35.5" fill="none" stroke="var(--ward-color)" stroke-width="1" stroke-dasharray="4 3" opacity="0.55" />
+            <polygon points="60,11 103,35.5 103,84.5 60,109 17,84.5 17,35.5" fill="none" stroke="var(--ward-color)" stroke-width="1" stroke-dasharray="4 3" opacity="0.5" />
           </svg>
         </div>
 
-        <div class="ward-summary">
-          <div class="ward-head">
-            <h2 id="ward-title" class="ward-title">正在读取单机结界状态…</h2>
-            <span id="ward-stamp" class="stamp stamp-muted">CHECKING</span>
+        <div class="hero-copy">
+          <div class="hero-top">
+            <h2 id="ward-title" class="hero-title">巡检单机结界中…</h2>
+            <span id="ward-stamp" class="stamp stamp-muted">CHECK</span>
           </div>
-          <p id="ward-dialogue" class="ward-dialogue">
-            正在只读检查本地代理端口、规则顺序、Tailscale 被动状态与 60 秒保险丝记录。
-          </p>
-          <dl class="telemetry-strip" id="telemetry-strip">
-            <div class="tele-item">
-              <dt data-i18n="teleMachine">主机 / 系统</dt>
-              <dd id="val-machine" class="mono">—</dd>
-            </div>
-            <div class="tele-item">
-              <dt data-i18n="teleProxy">本机分流口</dt>
-              <dd id="val-proxy" class="mono">—</dd>
-            </div>
-            <div class="tele-item">
-              <dt data-i18n="teleEgress">固定主出口</dt>
-              <dd id="val-egress" class="mono">—</dd>
-            </div>
-            <div class="tele-item">
-              <dt data-i18n="teleRouter">按应用透明代理</dt>
-              <dd id="val-router" class="mono">—</dd>
-            </div>
-            <div class="tele-item">
-              <dt data-i18n="teleTailscale">Tailscale 状态</dt>
-              <dd id="val-tailscale" class="mono">—</dd>
-            </div>
-            <div class="tele-item">
-              <dt data-i18n="teleFuse">60s 保险丝</dt>
-              <dd id="val-fuse" class="mono">—</dd>
-            </div>
-          </dl>
+          <p id="ward-dialogue" class="hero-line">正在读取本地分流端口、四段规则序、双栈路由与 60s 保险丝。</p>
         </div>
       </section>
 
-      <section id="issues-panel" class="panel panel-alert" hidden>
-        <div class="panel-head">
-          <h2 class="panel-title" data-i18n="issuesTitle">检测到阻断项与修复提示</h2>
-          <span id="issues-count" class="badge badge-danger">0</span>
+      <section id="issues-strip" class="alert-strip" hidden>
+        <div class="alert-head">
+          <span class="alert-label" data-i18n="issuesTitle">阻断项</span>
+          <span id="issues-count" class="pill pill-danger mono">0</span>
         </div>
         <ul id="issues-list" class="issues-list"></ul>
       </section>
 
-      <section id="empty-onboarding" class="panel" hidden>
-        <div class="panel-head">
-          <h2 class="panel-title" data-i18n="emptyTitle">本机尚未初始化 machine.json</h2>
-        </div>
-        <p class="prose" data-i18n="emptyDesc">
-          未找到单机配置文件。先运行下面任一条独立引导命令（只生成配置与预览，不会改你正在用的网络）：
-        </p>
-        <pre class="code-block" id="onboard-cmds">./bootstrap/setup-macos.sh --name macbook --remote-desktop sunlogin
-./bootstrap/setup-linux.sh --name workstation-linux --remote-desktop sunlogin
-.\bootstrap\setup-windows.ps1 -Name win-desktop -RemoteDesktop sunlogin</pre>
+      <section id="empty-onboarding" class="onboard-strip" hidden>
+        <p class="onboard-desc" data-i18n="emptyDesc">本机尚未生成 machine.json，先运行任一条只读预览引导：</p>
+        <pre class="code-mini">./bootstrap/setup-macos.sh --name macbook
+./bootstrap/setup-linux.sh --name linux-box
+.\bootstrap\setup-windows.ps1 -Name win-pc</pre>
       </section>
 
-      <div class="split-grid">
-        <section class="panel">
-          <div class="panel-head">
-            <h2 class="panel-title" data-i18n="hygieneTitle">防漏结界核验矩阵</h2>
-            <span id="checked-at" class="meta-time mono">—</span>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th data-i18n="colCheck">核验项</th>
-                  <th data-i18n="colState">状态</th>
-                  <th data-i18n="colDetail">实测明细</th>
-                </tr>
-              </thead>
-              <tbody id="hygiene-tbody">
-                <tr>
-                  <td colspan="3" class="muted">加载中…</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <dl class="hud-rows" aria-label="Core network status">
+        <div class="hud-row">
+          <dt><span id="dot-proxy" class="dot dot-muted"></span><span data-i18n="teleProxy">本机分流口</span></dt>
+          <dd id="val-proxy" class="mono">—</dd>
+        </div>
+        <div class="hud-row">
+          <dt><span id="dot-egress" class="dot dot-muted"></span><span data-i18n="teleEgress">固定主出口</span></dt>
+          <dd id="val-egress" class="mono">—</dd>
+        </div>
+        <div class="hud-row">
+          <dt><span id="dot-router" class="dot dot-muted"></span><span data-i18n="teleRouter">按应用透明代理</span></dt>
+          <dd id="val-router" class="mono">—</dd>
+        </div>
+        <div class="hud-row">
+          <dt><span id="dot-ts" class="dot dot-muted"></span><span data-i18n="teleTailscale">Tailscale</span></dt>
+          <dd id="val-tailscale" class="mono">—</dd>
+        </div>
+        <div class="hud-row">
+          <dt><span id="dot-fuse" class="dot dot-muted"></span><span data-i18n="teleFuse">60s 保险丝</span></dt>
+          <dd id="val-fuse" class="mono">—</dd>
+        </div>
+        <div id="row-live" class="hud-row" hidden>
+          <dt><span id="dot-live" class="dot dot-muted"></span><span data-i18n="teleLive">在线实测</span></dt>
+          <dd id="val-live" class="mono">—</dd>
+        </div>
+      </dl>
 
-        <section class="panel">
-          <div class="panel-head">
-            <h2 class="panel-title" data-i18n="opsTitle">回溯保险丝与可选多机互联</h2>
-            <span id="mesh-badge" class="badge badge-muted">Layer 2</span>
-          </div>
+      <details id="drawer-matrix" class="drawer">
+        <summary class="drawer-head">
+          <span class="drawer-title" data-i18n="hygieneTitle">结界核验明细</span>
+          <span id="matrix-summary" class="pill pill-muted mono">—</span>
+        </summary>
+        <div class="drawer-body">
+          <ul id="hygiene-list" class="check-list"></ul>
+        </div>
+      </details>
 
-          <div class="sub-section">
-            <h3 class="sub-title" data-i18n="fuseSubTitle">60 秒防失联保险丝</h3>
-            <p id="fuse-detail" class="prose-sm">读取本地 net-fuse 状态…</p>
-            <div class="cmd-row">
-              <code class="inline-code">wnk plan</code>
-              <code class="inline-code">wnk apply --fuse 60</code>
-              <code class="inline-code">wnk recover-if-expired</code>
+      <details id="drawer-preview" class="drawer">
+        <summary class="drawer-head">
+          <span class="drawer-title" data-i18n="previewTitle">脱敏配置 &amp; Layer 2</span>
+          <span id="mesh-badge" class="pill pill-muted mono">Standalone</span>
+        </summary>
+        <div class="drawer-body">
+          <div class="preview-bar">
+            <div class="tab-strip" role="tablist" aria-label="Config template preview">
+              <button class="tab is-active" type="button" role="tab" aria-selected="true" data-target="mihomo">mihomo</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="proxybridge">Bridge</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="antify">Antify</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="shell-env">Shell</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="chrome-policy">Chrome</button>
+            </div>
+            <button id="btn-copy-preview" class="mini-action" type="button" data-i18n="btnCopy">复制</button>
+          </div>
+          <p id="preview-meta" class="preview-meta mono">—</p>
+          <pre id="preview-code" class="code-scroll">展开后自动渲染脱敏配置…</pre>
+
+          <div class="mesh-box">
+            <p id="mesh-content" class="mesh-note"></p>
+            <div class="cmd-strip mono">
+              <code>wnk plan</code>
+              <code>wnk apply --fuse 60</code>
+              <code>wnk recover-if-expired</code>
             </div>
           </div>
-
-          <div class="sub-section">
-            <h3 class="sub-title" data-i18n="liveSubTitle">在线出口与 Fail-Closed 实测</h3>
-            <p id="live-detail" class="prose-sm" data-i18n="liveHint">点击右上角「在线出口实测」验证出口归属国家与死端口断流。</p>
-          </div>
-
-          <div class="sub-section">
-            <h3 class="sub-title" data-i18n="meshSubTitle">第二层 · 可选多机 SSH 互联</h3>
-            <div id="mesh-content" class="prose-sm"></div>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel">
-        <div class="panel-head panel-head-wrap">
-          <h2 class="panel-title" data-i18n="previewTitle">脱敏配置模板实时预览</h2>
-          <div class="tab-strip" role="tablist" aria-label="Rendered config preview">
-            <button class="tab is-active" type="button" role="tab" aria-selected="true" data-target="mihomo">mihomo</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-target="proxybridge">ProxyBridge</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-target="antify">Antify</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-target="shell-env">Shell Env</button>
-            <button class="tab" type="button" role="tab" aria-selected="false" data-target="chrome-policy">Chrome Policy</button>
-          </div>
-          <button id="btn-copy-preview" class="btn btn-ghost btn-sm" type="button" data-i18n="btnCopy">复制配置</button>
         </div>
-        <p id="preview-meta" class="preview-meta mono">—</p>
-        <pre id="preview-code" class="code-block code-scroll">正在渲染脱敏配置…</pre>
-      </section>
-    </main>
+      </details>
 
-    <footer class="footer">
-      <span data-i18n="footerNote">只读回环控制台 · 绝不外发凭据或回传确认令牌 · 断网可用</span>
-      <span class="mono">workstation-net-kit · 127.0.0.1</span>
-    </footer>
+      <footer class="widget-foot mono">
+        <span id="poll-meta">—</span>
+        <span>127.0.0.1 · single</span>
+      </footer>
+    </aside>
   </div>
 
   <noscript>
     <div class="noscript-box">
-      JavaScript is disabled. Run <code>wnk verify --pretty</code> in your terminal for full JSON diagnostics.
+      JavaScript disabled. Run <code>wnk verify --pretty</code> in terminal.
     </div>
   </noscript>
 

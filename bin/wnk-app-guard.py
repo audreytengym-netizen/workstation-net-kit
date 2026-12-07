@@ -47,6 +47,10 @@ def check_preflight(cfg: dict, verify_mod=None) -> tuple[bool, list[str]]:
         if not mihomo.get("controller_ok"):
             reasons.append("mihomo loopback controller is unreachable (fail-closed)")
         else:
+            if mihomo.get("port_owner_ok") is False:
+                reasons.append(f"controller inbound port does not match probed port {mihomo.get('port')}")
+            if mihomo.get("runtime_mode") and mihomo.get("runtime_mode") != "rule":
+                reasons.append(f"mihomo runtime mode is '{mihomo.get('runtime_mode')}' (expected 'rule')")
             if not mihomo.get("pinned_ok"):
                 reasons.append(
                     f"pinned egress drifted: {mihomo.get('pinned_group')}={mihomo.get('pinned_now')} "
@@ -55,7 +59,9 @@ def check_preflight(cfg: dict, verify_mod=None) -> tuple[bool, list[str]]:
             elif (mihomo.get("alive_nodes") or 0) < 1:
                 reasons.append(f"pinned egress '{mihomo.get('pinned_group')}' has 0 alive nodes")
             if mihomo.get("direct_fallback_groups"):
-                reasons.append(f"non-exempt proxy groups contain DIRECT: {mihomo['direct_fallback_groups']}")
+                reasons.append(f"non-exempt proxy groups reach DIRECT/COMPATIBLE/PASS: {mihomo['direct_fallback_groups']}")
+            if mihomo.get("topology_cycles"):
+                reasons.append(f"proxy topology cycle detected: {mihomo['topology_cycles']}")
 
     router = report.get("per_app_router") or {}
     kind = router.get("kind")

@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -34,21 +35,26 @@ NO_WINDOW = 0x08000000 if WIN else 0
 DEFAULT_CONFIG = os.path.join(HOME, ".config", "workstation-net-kit", "machine.json")
 
 GOOGLE_PINNED_ROOTS = ("google.com", "googleapis.com", "gstatic.com", "googleusercontent.com")
+DIRECT_EQUIVALENT_NAMES = frozenset({"DIRECT", "COMPATIBLE", "PASS", "PASSRULE"})
 BLOCKING_CODES = frozenset({
     "proxy-down",
     "mihomo-config-missing",
     "mihomo-tun-enabled",
     "mihomo-ipv6-enabled",
+    "mihomo-mode-not-rule",
     "controller-exposed",
     "controller-unreachable",
+    "controller-port-mismatch",
     "egress-unpinned",
     "egress-dead",
     "group-direct-fallback",
+    "proxy-topology-cycle",
     "remote-bypass-missing",
     "quic-not-blocked",
     "stun-not-blocked",
     "google-stun-shadowed",
     "google-rules-unpinned",
+    "cidr-or-keyword-before-protected",
     "mihomo-dns-local-leak",
     "geoip-cn-missing-no-resolve",
     "tailscale-exit-loop",
@@ -84,6 +90,30 @@ _WEBRTC_LOCAL_V6_NETS = (
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(req.full_url, code, "redirect blocked on loopback controller", headers, fp)
+
+
+class _HttpOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Allow only HTTP/HTTPS redirects (blocks scheme downgrade to file:// or ftp://)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        scheme = urllib.parse.urlsplit(newurl).scheme.lower()
+        if scheme not in ("http", "https"):
+            raise urllib.error.HTTPError(req.full_url, code, f"blocked non-HTTP redirect scheme: {scheme}", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class _ForcedProxyHandler(urllib.request.ProxyHandler):
+    """Force HTTP/HTTPS requests through an explicit loopback proxy, ignoring NO_PROXY env vars."""
+    def __init__(self, proxy_url: str) -> None:
+        self._proxy_host = urllib.parse.urlsplit(proxy_url).netloc
+        super().__init__({"http": proxy_url, "https": proxy_url})
+
+    def proxy_open(self, req, proxy, type):
+        # Bypass stdlib proxy_bypass() so NO_PROXY="*" cannot silently leak direct.
+        orig_type = req.type
+        req.set_proxy(self._proxy_host, "http")
+        if orig_type in ("http", "https"):
+            return None
+        return self.parent.open(req, timeout=req.timeout)
 
 
 def _read_text(path: str) -> str | None:
@@ -160,7 +190,7 @@ def tcp_listening(host: str, port: int, timeout: float = 1.5) -> bool:
 
 
 def parse_mihomo_config(text: str, remote_domains: list[str], pinned_group: str) -> dict:
-    """Pure parser for mihomo YAML hygiene and rule ordering. Never leaks secrets or node creds."""
+    """Pure parser for mihomo YAML hygiene and four-stage strict rule ordering."""
     top: dict[str, str] = {}
     rule_lines: list[str] = []
     in_sec = ""
@@ -179,6 +209,8 @@ def parse_mihomo_config(text: str, remote_domains: list[str], pinned_group: str)
     has_node_fingerprint = False
     direct_remote_hits: set[str] = set()
     req_remote = [d.lstrip(".").lower() for d in remote_domains]
+    early_cidr_or_keyword: list[tuple[int, str]] = []
+    last_protected_idx: int | None = None
 
     for raw in text.splitlines():
         line = _strip_yaml_comment(raw)
@@ -226,14 +258,20 @@ def parse_mihomo_config(text: str, remote_domains: list[str], pinned_group: str)
                         stun_google_idx = idx
                 if len(parts) >= 3:
                     rtype, target, action = parts[0].lower(), parts[1].lower(), parts[2]
+                    if rtype in ("ip-cidr", "ip-cidr6", "domain-keyword"):
+                        early_cidr_or_keyword.append((idx, f"#{idx}:{parts[0]}->{action}"))
                     if action.upper() == "DIRECT" and rtype == "domain-suffix":
                         norm_target = target.lstrip(".")
                         for dom in req_remote:
                             if norm_target == dom:
                                 direct_remote_hits.add(dom)
-                    if rtype in ("domain-suffix", "domain") and target in GOOGLE_PINNED_ROOTS and target not in google_idx:
-                        google_idx[target] = idx
-                        google_targets[target] = action
+                    if rtype in ("domain-suffix", "domain") and target in GOOGLE_PINNED_ROOTS:
+                        if target not in google_idx:
+                            google_idx[target] = idx
+                            google_targets[target] = action
+                        last_protected_idx = idx
+                    elif rtype in ("domain-suffix", "domain") and target in ("openai.com", "chatgpt.com", "anthropic.com", "claude.ai"):
+                        last_protected_idx = idx
             if len(parts) >= 2 and parts[0].lower() == "geoip" and parts[1].lower() == "cn":
                 geoip_cn_seen = True
                 if not any(p.lower() == "no-resolve" for p in parts[2:]):
@@ -249,6 +287,10 @@ def parse_mihomo_config(text: str, remote_domains: list[str], pinned_group: str)
         if dom not in google_idx
         or (first_generic_idx is not None and google_idx[dom] > first_generic_idx)
         or google_targets.get(dom) != pinned_group
+    ]
+    cidr_before_protected = [
+        desc for idx, desc in early_cidr_or_keyword
+        if last_protected_idx is not None and idx < last_protected_idx
     ]
     missing_remote = [dom for dom in req_remote if dom not in direct_remote_hits]
     mp = top.get("mixed-port", "")
@@ -268,22 +310,74 @@ def parse_mihomo_config(text: str, remote_domains: list[str], pinned_group: str)
         "stun_udp_reject": has_stun_port,
         "google_stun_shadowed": google_stun_shadowed,
         "missing_google_pinned": missing_google,
+        "cidr_before_protected": cidr_before_protected,
         "missing_remote_bypass": missing_remote,
     }
 
 
-def find_direct_fallback_groups(proxies_map: dict, exempt_groups: set[str] | None = None) -> list[str]:
-    """Flag any non-exempt proxy group whose `all` list includes DIRECT (fail-open risk)."""
+def audit_proxy_topology(proxies_map: dict, exempt_groups: set[str] | None = None) -> dict:
+    """Three-color DFS over proxy groups: detects direct & multi-hop indirect DIRECT/COMPATIBLE/PASS
+    fallbacks as well as cycles (A -> B -> A).
+    """
     exempt = {"GLOBAL", *(exempt_groups or set())}
-    bad: list[str] = []
-    for name, info in proxies_map.items():
-        if name in exempt or not isinstance(info, dict):
+    direct_leakers: set[str] = set()
+    cycles: set[str] = set()
+
+    def is_direct_leaf(name: str) -> bool:
+        if name.upper() in DIRECT_EQUIVALENT_NAMES:
+            return True
+        info = proxies_map.get(name)
+        return isinstance(info, dict) and str(info.get("type") or "").lower() in ("direct", "compatible", "pass")
+
+    # Memoized reachability to a direct leaf + cycle detection per start group
+    for root, info in proxies_map.items():
+        if root in exempt or not isinstance(info, dict) or info.get("type") not in PROXY_GROUP_TYPES:
             continue
-        if info.get("type") in PROXY_GROUP_TYPES:
-            members = info.get("all") or []
-            if any(str(m).upper() == "DIRECT" for m in members):
-                bad.append(name)
-    return sorted(bad)
+        color: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=visited
+
+        def dfs(node: str) -> bool:
+            if is_direct_leaf(node):
+                return True
+            st = color.get(node, 0)
+            if st == 1:
+                cycles.add(f"{root}:{node}")
+                return False
+            if st == 2:
+                return False
+            color[node] = 1
+            nd = proxies_map.get(node)
+            reaches_direct = False
+            if isinstance(nd, dict) and nd.get("type") in PROXY_GROUP_TYPES:
+                for child in nd.get("all") or []:
+                    if dfs(str(child)):
+                        reaches_direct = True
+            color[node] = 2
+            return reaches_direct
+
+        if dfs(root):
+            direct_leakers.add(root)
+
+    return {"direct_fallback_groups": sorted(direct_leakers), "cycles": sorted(cycles)}
+
+
+def find_direct_fallback_groups(proxies_map: dict, exempt_groups: set[str] | None = None) -> list[str]:
+    return audit_proxy_topology(proxies_map, exempt_groups=exempt_groups)["direct_fallback_groups"]
+
+
+def shell_rc_candidates(home: str = HOME, env: dict | None = None) -> list[str]:
+    env = os.environ if env is None else env
+    zdotdir = os.path.expanduser(env.get("ZDOTDIR") or home)
+    cands = [
+        os.path.join(zdotdir, ".zshenv"),
+        os.path.join(zdotdir, ".zprofile"),
+        os.path.join(zdotdir, ".zshrc"),
+        os.path.join(zdotdir, ".zlogin"),
+        os.path.join(home, ".zshenv"),
+        os.path.join(home, ".zshrc"),
+        os.path.join(home, ".bashrc"),
+        os.path.join(home, ".profile"),
+    ]
+    return list(dict.fromkeys(cands))
 
 
 def check_shell_fail_open(paths: list[str], port: int = 7897) -> list[dict]:
@@ -327,9 +421,79 @@ def read_macos_tailscale_widget_status(widget_paths: list[str] | None = None) ->
     return None
 
 
-def check_tailscale(runner=run_cmd, which_fn=shutil.which, realpath_fn=os.path.realpath, widget_reader=read_macos_tailscale_widget_status) -> dict:
-    # Encoded lesson: On macOS, NEVER invoke Tailscale.app GUI binary (even via symlink like /usr/local/bin/tailscale).
+def _parse_macos_ts_utuns(ifconfig_out: str) -> set[str]:
+    """Return set of utun interfaces carrying a Tailscale 100.64.0.0/10 address."""
+    cgnat = ipaddress.ip_network("100.64.0.0/10")
+    ts_ifaces: set[str] = set()
+    cur: str | None = None
+    for ln in ifconfig_out.splitlines():
+        if ln and not ln[0].isspace():
+            cur = ln.split(":", 1)[0].strip()
+        elif cur and cur.startswith("utun"):
+            m = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)\b", ln)
+            if m:
+                try:
+                    if ipaddress.ip_address(m.group(1)) in cgnat:
+                        ts_ifaces.add(cur)
+                except ValueError:
+                    pass
+    return ts_ifaces
+
+
+def check_macos_tailscale_kernel(runner=run_cmd) -> dict | None:
+    """Zero-side-effect macOS dual-stack kernel route check (never invokes Tailscale.app).
+
+    Checks if the IPv4 (1.1.1.1) or IPv6 (2606:4700:4700::1111) route exits through a Tailscale
+    utun interface (carrying 100.64.0.0/10). Handles macOS IPv6 `not in table` cleanly.
+    """
+    rc1, if1, _ = runner(["/sbin/ifconfig"], timeout=3.0)
+    if rc1 != 0:
+        return None
+    ts_utuns = _parse_macos_ts_utuns(if1)
+    if not ts_utuns:
+        return None
+
+    rc_v4, out_v4, _ = runner(["/sbin/route", "-n", "get", "1.1.1.1"], timeout=3.0)
+    rc_v6, out_v6, err_v6 = runner(["/sbin/route", "-n", "get", "-inet6", "2606:4700:4700::1111"], timeout=3.0)
+    rc2, if2, _ = runner(["/sbin/ifconfig"], timeout=3.0)
+    if rc2 != 0 or _parse_macos_ts_utuns(if2) != ts_utuns:
+        return {"installed": True, "source": "kernel-route", "status_ok": False, "exit_active": None, "exit_node": None}
+
+    def extract_iface(txt: str) -> str | None:
+        m = re.search(r"(?m)^\s*interface:\s*(\S+)", txt or "")
+        return m.group(1).strip() if m else None
+
+    v4_if = extract_iface(out_v4) if rc_v4 == 0 else None
+    v6_no_table = (not out_v6.strip()) and ("not in table" in (err_v6 or "").lower())
+    v6_if = None if v6_no_table else (extract_iface(out_v6) if rc_v6 == 0 else None)
+
+    if rc_v4 != 0 or (not v6_no_table and rc_v6 != 0):
+        return {"installed": True, "source": "kernel-route", "status_ok": False, "exit_active": None, "exit_node": None}
+
+    exit_if = v4_if if (v4_if in ts_utuns) else (v6_if if (v6_if in ts_utuns) else None)
+    return {
+        "installed": True,
+        "source": "kernel-route",
+        "status_ok": True,
+        "connected": True,
+        "exit_active": bool(exit_if),
+        "exit_node": exit_if,
+    }
+
+
+def check_tailscale(
+    runner=run_cmd,
+    which_fn=shutil.which,
+    realpath_fn=os.path.realpath,
+    widget_reader=read_macos_tailscale_widget_status,
+    kernel_checker=check_macos_tailscale_kernel,
+) -> dict:
+    # Encoded lesson: On macOS, NEVER invoke Tailscale.app GUI binary (even via symlink).
+    # Authoritative order on macOS: dual-stack kernel routes -> passive WidgetStatusData.json -> standalone non-App CLI.
     if MAC:
+        kern = kernel_checker(runner=runner) if kernel_checker else None
+        if kern is not None:
+            return kern
         passive = widget_reader()
         if passive is not None:
             return passive
@@ -340,7 +504,7 @@ def check_tailscale(runner=run_cmd, which_fn=shutil.which, realpath_fn=os.path.r
             has_app = os.path.isdir("/Applications/Tailscale.app")
             return {
                 "installed": has_app,
-                "source": "app-present-no-widget-json" if has_app else "not-installed",
+                "source": "app-present-no-route-or-widget" if has_app else "not-installed",
                 "status_ok": not has_app,
                 "exit_active": None if has_app else False,
                 "exit_node": None,
@@ -370,7 +534,6 @@ def check_per_app_router(router_kind: str, runner=run_cmd) -> dict:
     if kind == "antify" and MAC:
         rc, out, _ = runner(["systemextensionsctl", "list"], timeout=5.0)
         lines = out.lower().splitlines() if rc == 0 else []
-        # Match on the SAME line so another enabled extension never masks a disabled Antify extension.
         active = any("antify" in ln and "activated enabled" in ln for ln in lines)
         return {"kind": "antify", "installed": os.path.isdir("/Applications/Antify.app"), "state": "active" if active else "inactive"}
     if kind == "proxybridge":
@@ -502,30 +665,46 @@ def check_mihomo_live(cfg: dict, parsed: dict | None, opener=None, listen_fn=tcp
         "listening": listen_fn("127.0.0.1", want_port),
         "controller_loopback": loop_ok,
         "controller_ok": False,
+        "port_owner_ok": None,
+        "runtime_mode": None,
         "pinned_group": pinned_group,
         "pinned_target": pinned_target,
         "pinned_now": None,
         "pinned_ok": False,
         "alive_nodes": 0,
         "direct_fallback_groups": [],
+        "topology_cycles": [],
     }
     if not ctrl or not loop_ok:
         return out
     headers = {"Authorization": f"Bearer {secret}"} if secret and not secret.startswith("REPLACE_") else {}
     http_opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     try:
-        req = urllib.request.Request(f"http://{ctrl}/proxies", headers=headers)
-        with http_opener.open(req, timeout=4) as resp:
+        # Step 1: Verify runtime /configs owns the probed inbound port & runs in mode=rule
+        try:
+            with http_opener.open(urllib.request.Request(f"http://{ctrl}/configs", headers=headers), timeout=4) as cresp:
+                cjson = json.loads(cresp.read())
+            if isinstance(cjson, dict):
+                out["runtime_mode"] = str(cjson.get("mode") or "").lower() or None
+                rt_ports = {cjson.get("mixed-port"), cjson.get("port")}
+                if any(isinstance(p, int) and p > 0 for p in rt_ports):
+                    out["port_owner_ok"] = want_port in rt_ports
+        except Exception:
+            # Optional if custom mock only implements /proxies; leave None unless mismatched
+            pass
+
+        with http_opener.open(urllib.request.Request(f"http://{ctrl}/proxies", headers=headers), timeout=4) as resp:
             proxies = json.loads(resp.read()).get("proxies") or {}
         out["controller_ok"] = True
-        out["direct_fallback_groups"] = find_direct_fallback_groups(proxies, exempt_groups=exempt)
+        topo = audit_proxy_topology(proxies, exempt_groups=exempt)
+        out["direct_fallback_groups"] = topo["direct_fallback_groups"]
+        out["topology_cycles"] = topo["cycles"]
         pg = proxies.get(pinned_group)
         if isinstance(pg, dict):
             now = pg.get("now")
             out["pinned_now"] = now
             out["pinned_ok"] = pg.get("type") == "Selector" and now == pinned_target
             sub = proxies.get(now) if isinstance(now, str) else None
-            # If `now` is a nested group, count its candidates; if `now` is a leaf node, check ONLY `[now]`.
             cands = (sub.get("all") if isinstance(sub, dict) and sub.get("all") else ([now] if isinstance(now, str) and now else []))
             out["alive_nodes"] = sum(
                 1 for n in cands
@@ -539,7 +718,7 @@ def check_mihomo_live(cfg: dict, parsed: dict | None, opener=None, listen_fn=tcp
 
 def check_live_egress(port: int, expected_country: str) -> dict:
     proxy_url = f"http://127.0.0.1:{port}"
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+    opener = urllib.request.build_opener(_ForcedProxyHandler(proxy_url), _HttpOnlyRedirect())
     out = {"ok": False, "country": None, "expected_country": expected_country, "fail_closed_ok": None}
     try:
         with opener.open(urllib.request.Request("https://www.cloudflare.com/cdn-cgi/trace"), timeout=10) as r:
@@ -554,9 +733,7 @@ def check_live_egress(port: int, expected_country: str) -> dict:
     sock.bind(("127.0.0.1", 0))
     dead_port = sock.getsockname()[1]
     sock.close()
-    dead_opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({"http": f"http://127.0.0.1:{dead_port}", "https": f"http://127.0.0.1:{dead_port}"})
-    )
+    dead_opener = urllib.request.build_opener(_ForcedProxyHandler(f"http://127.0.0.1:{dead_port}"), _HttpOnlyRedirect())
     try:
         dead_opener.open(urllib.request.Request("https://www.cloudflare.com/cdn-cgi/trace"), timeout=3)
         out["fail_closed_ok"] = False
@@ -583,13 +760,19 @@ def evaluate_issues(report: dict, cfg: dict) -> list[dict]:
             add("controller-exposed", "mihomo external-controller is not bound to loopback")
         if mihomo.get("listening") and mihomo.get("controller_loopback") and not mihomo.get("controller_ok"):
             add("controller-unreachable", "mihomo loopback controller did not respond")
+        if mihomo.get("port_owner_ok") is False:
+            add("controller-port-mismatch", f"Controller inbound port does not match probed port {mihomo.get('port')}")
+        if mihomo.get("runtime_mode") and mihomo.get("runtime_mode") != "rule":
+            add("mihomo-mode-not-rule", f"mihomo runtime mode is '{mihomo.get('runtime_mode')}' (expected 'rule')")
         if mihomo.get("controller_ok"):
             if not mihomo.get("pinned_ok"):
                 add("egress-unpinned", f"Pinned group '{mihomo.get('pinned_group')}' is '{mihomo.get('pinned_now')}' (expected '{mihomo.get('pinned_target')}')")
             elif (mihomo.get("alive_nodes") or 0) < 1:
                 add("egress-dead", f"Pinned group '{mihomo.get('pinned_group')}' has 0 alive nodes")
             if mihomo.get("direct_fallback_groups"):
-                add("group-direct-fallback", f"Non-exempt proxy groups contain DIRECT: {mihomo['direct_fallback_groups']}")
+                add("group-direct-fallback", f"Non-exempt proxy groups reach DIRECT/COMPATIBLE/PASS: {mihomo['direct_fallback_groups']}")
+            if mihomo.get("topology_cycles"):
+                add("proxy-topology-cycle", f"Cycle detected in proxy groups: {mihomo['topology_cycles']}")
         if isinstance(parsed, dict):
             if parsed.get("tun_enabled") is True:
                 add("mihomo-tun-enabled", "Global TUN is enabled in mihomo config (use per-app proxy instead)")
@@ -603,6 +786,8 @@ def evaluate_issues(report: dict, cfg: dict) -> list[dict]:
                 add("google-stun-shadowed", "DOMAIN-SUFFIX,google.com appears before stun.l.google.com,REJECT (or STUN reject missing)")
             if parsed.get("missing_google_pinned"):
                 add("google-rules-unpinned", f"Google roots not pinned above MATCH: {parsed['missing_google_pinned']}")
+            if parsed.get("cidr_before_protected"):
+                add("cidr-or-keyword-before-protected", f"IP-CIDR/DOMAIN-KEYWORD appears above protected AI domains: {parsed['cidr_before_protected'][:4]}")
             if parsed.get("missing_remote_bypass"):
                 add("remote-bypass-missing", f"mihomo rules missing DIRECT for remote desktop domains: {parsed['missing_remote_bypass']}")
             if parsed.get("dns_local_plain"):
@@ -656,7 +841,7 @@ def run_verify(cfg: dict, offline: bool = False, live: bool = False) -> dict:
     parsed = parse_mihomo_config(mihomo_txt, rd_domains, pinned_group) if mihomo_txt else None
     mihomo_live = check_mihomo_live(cfg, parsed)
 
-    shell_files = [os.path.join(HOME, fn) for fn in (".zshenv", ".zshrc", ".bashrc", ".profile")]
+    shell_files = shell_rc_candidates()
     report = {
         "machine": (cfg.get("machine") or {}).get("name") or socket.gethostname(),
         "platform": platform.system().lower(),

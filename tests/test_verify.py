@@ -5,9 +5,14 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
+import socket
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -77,6 +82,91 @@ rules:
         bad = VERIFY.find_direct_fallback_groups(proxies, exempt_groups={"SPECIAL-DIRECT"})
         self.assertEqual(bad, ["AI-EGRESS"])
 
+    def test_audit_proxy_topology_catches_multihop_indirect_direct_and_cycles(self) -> None:
+        proxies = {
+            "AI-EGRESS": {"type": "Selector", "all": ["HOP-1"]},
+            "HOP-1": {"type": "Fallback", "all": ["HOP-2"]},
+            "HOP-2": {"type": "URLTest", "all": ["COMPATIBLE"]},
+            "PASS-GROUP": {"type": "Selector", "all": ["PassRule"]},
+            "CYCLE-A": {"type": "Selector", "all": ["CYCLE-B"]},
+            "CYCLE-B": {"type": "Fallback", "all": ["CYCLE-A"]},
+            "CLEAN": {"type": "Selector", "all": ["vps-node-1"]},
+            "vps-node-1": {"type": "Hysteria2"},
+        }
+        topo = VERIFY.audit_proxy_topology(proxies)
+        self.assertEqual(topo["direct_fallback_groups"], ["AI-EGRESS", "HOP-1", "HOP-2", "PASS-GROUP"])
+        self.assertTrue(any("CYCLE-A" in c for c in topo["cycles"]))
+        self.assertNotIn("CLEAN", topo["direct_fallback_groups"])
+
+    def test_detects_cidr_or_keyword_before_protected_domains(self) -> None:
+        bad_order = """\
+mixed-port: 7897
+ipv6: false
+tun:
+  enable: false
+rules:
+  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
+  - AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT
+  - DOMAIN-SUFFIX,stun.l.google.com,REJECT
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - DOMAIN-KEYWORD,leak,MEDIA
+  - DOMAIN-SUFFIX,openai.com,AI-EGRESS
+  - DOMAIN-SUFFIX,google.com,AI-EGRESS
+  - DOMAIN-SUFFIX,googleapis.com,AI-EGRESS
+  - DOMAIN-SUFFIX,gstatic.com,AI-EGRESS
+  - DOMAIN-SUFFIX,googleusercontent.com,AI-EGRESS
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,MEDIA
+"""
+        parsed = VERIFY.parse_mihomo_config(bad_order, [], "AI-EGRESS")
+        self.assertEqual(len(parsed["cidr_before_protected"]), 2)
+        cfg = json.loads((REPO / "templates/machine.example.json").read_text(encoding="utf-8"))
+        rep = {
+            "mihomo_config": parsed,
+            "mihomo": {"port": 7897, "listening": True, "controller_loopback": True, "controller_ok": True, "pinned_ok": True, "alive_nodes": 1, "direct_fallback_groups": [], "topology_cycles": []},
+            "per_app_router": {"kind": "none", "state": "not-configured"},
+            "tailscale": {"installed": False},
+            "shell_fail_open": [],
+            "browser_policies": {},
+        }
+        codes = {i["code"] for i in VERIFY.evaluate_issues(rep, cfg) if i["blocking"]}
+        self.assertIn("cidr-or-keyword-before-protected", codes)
+
+    def test_check_mihomo_live_checks_configs_mode_and_port_ownership(self) -> None:
+        cfg = json.loads((REPO / "templates/machine.example.json").read_text(encoding="utf-8"))
+
+        class FakeResp(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        class FakeOpener:
+            def open(self, req, timeout=4):
+                if req.full_url.endswith("/configs"):
+                    return FakeResp(json.dumps({"mode": "direct", "mixed-port": 9999}).encode("utf-8"))
+                return FakeResp(json.dumps({
+                    "proxies": {
+                        "AI-EGRESS": {"type": "Selector", "now": "VPS-PRIMARY", "all": ["VPS-PRIMARY"]},
+                        "VPS-PRIMARY": {"type": "Fallback", "all": ["n1"]},
+                        "n1": {"type": "Hysteria2", "alive": True},
+                    }
+                }).encode("utf-8"))
+
+        res = VERIFY.check_mihomo_live(cfg, {"controller": "127.0.0.1:9090", "secret": ""}, opener=FakeOpener(), listen_fn=lambda _h, _p: True)
+        self.assertEqual(res["runtime_mode"], "direct")
+        self.assertFalse(res["port_owner_ok"])
+
+        rep = {
+            "mihomo_config": {"tun_enabled": False, "ipv6_disabled": True, "quic_udp443_reject": True, "stun_udp_reject": True, "google_stun_shadowed": False, "missing_google_pinned": [], "cidr_before_protected": [], "missing_remote_bypass": [], "dns_local_plain": False, "geoip_cn_no_resolve": True},
+            "mihomo": res,
+            "per_app_router": {"kind": "none", "state": "not-configured"},
+            "tailscale": {"installed": False},
+            "shell_fail_open": [],
+            "browser_policies": {},
+        }
+        codes = {i["code"] for i in VERIFY.evaluate_issues(rep, cfg) if i["blocking"]}
+        self.assertIn("mihomo-mode-not-rule", codes)
+        self.assertIn("controller-port-mismatch", codes)
+
     def test_check_mihomo_live_leaf_node_does_not_count_unselected_sibling(self) -> None:
         cfg = json.loads((REPO / "templates/machine.example.json").read_text(encoding="utf-8"))
         cfg["proxy"]["pinned_target"] = "dead-leaf"
@@ -140,11 +230,120 @@ rules:
                 which_fn=lambda _name: "/usr/local/bin/tailscale",
                 realpath_fn=lambda _p: "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
                 widget_reader=lambda: None,
+                kernel_checker=lambda runner=None: None,
             )
             self.assertEqual(called, [])
             self.assertNotEqual(st2["source"], "cli")
         finally:
             VERIFY.MAC = old_mac
+
+    def test_macos_tailscale_kernel_route_dual_stack_and_drift(self) -> None:
+        ifconfig_ts = "en0: flags=8863\n\tinet 192.0.2.10 netmask 0xffffff00\nutun4: flags=8051\n\tinet 100.64.0.10 --> 100.64.0.10 netmask 0xffffffff\n"
+
+        # Case 1: IPv4 on en0 + IPv6 "not in table" -> clean exit_active=False
+        def runner_clean(argv, timeout=3.0):
+            if argv[0] == "/sbin/ifconfig":
+                return (0, ifconfig_ts, "")
+            if "-inet6" in argv:
+                return (1, "", "route: writing to routing socket: not in table")
+            return (0, "   route to: 1.1.1.1\n  interface: en0\n", "")
+
+        st_clean = VERIFY.check_macos_tailscale_kernel(runner=runner_clean)
+        assert st_clean is not None
+        self.assertEqual(st_clean["source"], "kernel-route")
+        self.assertTrue(st_clean["status_ok"])
+        self.assertFalse(st_clean["exit_active"])
+
+        # Case 2: IPv6 route exits via Tailscale utun4 -> exit_active=True
+        def runner_v6_exit(argv, timeout=3.0):
+            if argv[0] == "/sbin/ifconfig":
+                return (0, ifconfig_ts, "")
+            if "-inet6" in argv:
+                return (0, "   route to: 2606:4700:4700::1111\n  interface: utun4\n", "")
+            return (0, "   route to: 1.1.1.1\n  interface: en0\n", "")
+
+        st_v6 = VERIFY.check_macos_tailscale_kernel(runner=runner_v6_exit)
+        assert st_v6 is not None
+        self.assertTrue(st_v6["exit_active"])
+        self.assertEqual(st_v6["exit_node"], "utun4")
+
+        # Case 3: utun changes mid-check -> status_ok=False
+        if_calls = [0]
+        def runner_drift(argv, timeout=3.0):
+            if argv[0] == "/sbin/ifconfig":
+                if_calls[0] += 1
+                return (0, ifconfig_ts if if_calls[0] == 1 else ifconfig_ts.replace("utun4", "utun5"), "")
+            return (0, "  interface: en0\n", "")
+
+        st_drift = VERIFY.check_macos_tailscale_kernel(runner=runner_drift)
+        assert st_drift is not None
+        self.assertFalse(st_drift["status_ok"])
+
+    def test_shell_rc_candidates_includes_zdotdir_chain(self) -> None:
+        cands = VERIFY.shell_rc_candidates(home="/home/youruser", env={"ZDOTDIR": "/home/youruser/.config/zsh"})
+        self.assertIn("/home/youruser/.config/zsh/.zshenv", cands)
+        self.assertIn("/home/youruser/.config/zsh/.zprofile", cands)
+        self.assertIn("/home/youruser/.config/zsh/.zshrc", cands)
+        self.assertIn("/home/youruser/.config/zsh/.zlogin", cands)
+        self.assertIn("/home/youruser/.bashrc", cands)
+
+    def test_forced_proxy_ignores_wildcard_no_proxy_and_blocks_file_redirect(self) -> None:
+        seen = []
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+
+        def handle_once():
+            conn, _ = srv.accept()
+            with conn:
+                data = conn.recv(4096).decode("utf-8", errors="replace")
+                seen.append(data.splitlines()[0] if data else "")
+                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: file:///etc/passwd\r\nContent-Length: 0\r\n\r\n")
+
+        t = threading.Thread(target=handle_once, daemon=True)
+        t.start()
+        old_np = os.environ.get("NO_PROXY")
+        old_np_l = os.environ.get("no_proxy")
+        try:
+            os.environ["NO_PROXY"] = "*"
+            os.environ["no_proxy"] = "*"
+            opener = urllib.request.build_opener(
+                VERIFY._ForcedProxyHandler(f"http://127.0.0.1:{port}"),
+                VERIFY._HttpOnlyRedirect(),
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                opener.open(urllib.request.Request("http://example.com/probe"), timeout=3)
+            try:
+                self.assertEqual(ctx.exception.code, 302)
+                reason = str(ctx.exception.reason).lower()
+                self.assertTrue("not allowed" in reason or "non-http redirect" in reason, f"unexpected reason: {reason}")
+            finally:
+                ctx.exception.close()
+
+            # Also verify _HttpOnlyRedirect directly blocks non-HTTP schemes like ftp://
+            with self.assertRaises(urllib.error.HTTPError) as ctx2:
+                VERIFY._HttpOnlyRedirect().redirect_request(
+                    urllib.request.Request("http://example.com/probe"),
+                    None,
+                    302,
+                    "Found",
+                    {},
+                    "ftp://example.com/file",
+                )
+            self.assertIn("non-HTTP redirect", str(ctx2.exception.reason))
+        finally:
+            if old_np is None:
+                os.environ.pop("NO_PROXY", None)
+            else:
+                os.environ["NO_PROXY"] = old_np
+            if old_np_l is None:
+                os.environ.pop("no_proxy", None)
+            else:
+                os.environ["no_proxy"] = old_np_l
+            srv.close()
+            t.join(timeout=2)
+        self.assertTrue(seen and seen[0].startswith("GET http://example.com/probe"))
 
     def test_per_app_router_prevents_cross_line_and_cross_process_false_positives(self) -> None:
         old_win, old_mac, old_linux = VERIFY.WIN, VERIFY.MAC, VERIFY.LINUX

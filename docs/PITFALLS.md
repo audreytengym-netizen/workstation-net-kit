@@ -1,7 +1,7 @@
 # 📖 实战踩坑魔导书（Pitfalls Handbook）
 
 > [!NOTE]
-> 这不是纸面教程，而是我们在 **macOS / Ubuntu Linux / Windows** 跨平台实操 **Tailscale × VPS/mihomo × ProxyBridge × Antify × 远控 × SSH 互联** 时，真刀真枪踩爆过的 **14 个 Boss 级大坑**。
+> 这不是纸面教程，而是我们在 **macOS / Ubuntu Linux / Windows** 跨平台实操 **Tailscale × VPS/mihomo × ProxyBridge × Antify × 远控 × SSH 互联** 时，真刀真枪踩爆过的 **19 个 Boss 级大坑**。
 >
 > 每条记录都按 **「翻车现象 → 真正元凶 → 本仓库已编码的破局术式 → 怎么验收」** 整理，绝不让你再踩第二遍。
 
@@ -124,3 +124,37 @@
   1. **只用 TCP `connect()` 探测端口 22 会误判**：TUN/沙箱网络层会对任意地址先回 TCP SYN-ACK。[wnk-ssh-reach.py](../bin/wnk-ssh-reach.py) 在 22 端口主动发 `SSH-2.0-wnk-reach` 并验证收到 `SSH-` 服务端横幅。
   2. **OpenSSH 10 `PerSourcePenalties` 误封**：每次 SSH 都探测端口 22 且不登录就断开，会触发 macOS/Linux OpenSSH 10 临时拉黑源 IP。[wnk-ssh-reach.py](../bin/wnk-ssh-reach.py) 做原子缓存（通 60 秒 / 不通 20 秒），大幅降低探测频率。
   3. **换局域网段后 `/etc/hosts` 残留旧 IP**：导致机器本地 `ssh <本机名>` 解析到旧网段报 `No route to host`。[wnk-mesh.py](../bin/wnk-mesh.py) 默认写入 `Host <本机名> → 127.0.0.1` 兜底；另外 macOS 探测脚本优先用 `/usr/bin/python3` 避免 Homebrew Python 走代理时证书链校验报错。
+
+---
+
+## 五、深度工程化加固阶段踩过的 5 个进阶大坑
+
+### 坑 15：受保护域名之前放了 `IP-CIDR` / `DOMAIN-KEYWORD`，隐式触发 DNS 或抢先遮蔽
+- **现象**：明明把 `openai.com`/`google.com`/`claude.ai` 写进了主车道，却在运行态发现前置某条 `IP-CIDR` 或 `DOMAIN-KEYWORD` 抢先命中或触发了非预期 DNS 解析（而且 `mihomo` 的 `/rules` API 还不回显 `no-resolve` 标记）。
+- **根因**：规则自上而下匹配，任何位于受保护 AI/Google 核心域之前的 `IP-CIDR`、`IP-CIDR6` 或宽泛 `DOMAIN-KEYWORD` 都会破坏域名锁定隔离。
+- **结构化解法**：[wnk-render.py](../bin/wnk-render.py) 强制执行**四段强顺序铁律**：① 顶层 QUIC/STUN REJECT 与本地/远控域名白名单 → ② 受保护 AI 与 Google 四根域 → ③ **全部 `IP-CIDR`/`IP-CIDR6` 统一下移到此层** → ④ 国内直连与 `MATCH`。同时 [wnk-verify.py](../bin/wnk-verify.py) 主动拦截 `cidr-or-keyword-before-protected`。
+
+### 坑 16：多跳间接 `DIRECT`/`COMPATIBLE`/`PASS` 回落与双实例控制口错配
+- **现象**：
+  1. 只查顶层代理组里有没有 `DIRECT`，会漏掉 `A → B → DIRECT`（或 `COMPATIBLE` / `PASS` / `PassRule`）这类多跳隐性直连，以及代理组自环；
+  2. 同机同时运行主分流代理与辅助代理时，控制口可能连到了另一个实例，误把别家进程的 `ipv6: false` 当成当前端口的状态。
+- **结构化解法**：[wnk-verify.py](../bin/wnk-verify.py) 升级为**三色 DFS 全拓扑校验**（抓直接/间接直连回落与环路 `proxy-topology-cycle`），并先核对 `/configs` 的 `mode == "rule"`（`mihomo-mode-not-rule`）和入站端口归属（`controller-port-mismatch`）后才采信运行态。
+
+### 坑 17：macOS Tailscale 仅读 `WidgetStatusData.json` 可能滞后，纯内核双栈路由才是零副作用权威
+- **现象**：不用 `Tailscale.app` 二进制后避免了 15 秒重启，但如果只读 `WidgetStatusData.json`，偶尔会遇缓存滞后；而只查 IPv4 `route -n get 1.1.1.1` 又会漏掉 IPv6 单栈走 Exit Node 的逃逸（且无 IPv6 默认路由时 `route -n get -inet6` 返回 `rc=0` + 空输出 + stderr `not in table`）。
+- **结构化解法**：[wnk-verify.py](../bin/wnk-verify.py) 在 macOS 上优先通过 `ifconfig`（前后双读防新建 `utun` 竞态）+ `route -n get 1.1.1.1` + `route -n get -inet6 2606:4700:4700::1111` 做**纯内核双栈只读核验**，零进程唤起且权威实时。
+
+### 坑 18：Linux `sudo bash ~/...` 路径展开、`verge-mihomo` 命名差与 PowerShell `-eq` 大小写陷阱
+- **现象**：
+  1. Linux 上执行 `sudo bash ~/.local/share/fix.sh` 时 `~` 可能在 root 环境展开为 `/root/...` 报找不到文件；
+  2. 很多 Ubuntu 机器装的是 `/usr/bin/verge-mihomo` 而非 `mihomo`，脚本硬编码 `mihomo -t` 会报 127 并触发自动回滚复锁 `chattr +i`，看似跑完实则配置纹丝未动；
+  3. Windows PowerShell 默认 `-eq` 大小写不敏感，比对 `mihomo` 规则目标（运行态严格区分大小写）时须用 **`-ceq`**。
+- **结构化解法**：`sudo` 跨权限命令统一写绝对路径；Linux 引导脚本自动探测 `verge-mihomo || mihomo`，且修改不可变文件务必配 `trap cleanup EXIT` 保证退出必复锁 `chattr +i`。
+
+### 坑 19：桌面悬浮小组件多开重复副本 & 15 秒高频轮询风暴
+- **现象**：
+  1. macOS 菜单栏/悬浮小组件既配了 `LaunchAgent` 开机自启，又手动 `open -a` 过一次，如果程序没有单实例检查，就会同时跑 2 个重复副本占满菜单栏；
+  2. 小组件缩回后台后还按 15 秒固定频率探测，若连了多机每天会制造数千次 SSH 审计日志噪音与频繁唤醒。
+- **结构化解法**：
+  1. [wnk-ui.py](../bin/wnk-ui.py) 内置跨平台单实例文件锁（重复运行直接复用已有回环端口不双开），原生 macOS 小组件模板 [WardWidget.swift](../widgets/macos/WardWidget.swift) 内置 `NSRunningApplication` 单实例保护；
+  2. 采用**窗口可见性自适应轮询**：可见时 **30 秒**刷新、隐藏/后台时降频至 **120 秒**、重新展开且距上次成功超过 10 秒时立刻补刷一次。

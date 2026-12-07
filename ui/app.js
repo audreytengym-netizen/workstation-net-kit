@@ -1,86 +1,64 @@
 (() => {
   "use strict";
 
+  const VISIBLE_POLL_MS = 30000;
+  const HIDDEN_POLL_MS = 120000;
+  const STALE_REFOCUS_MS = 10000;
+
   const I18N = {
     zh: {
-      subtitle: "单机结界终端 · 127.0.0.1 本地离线运行",
-      themeNight: "夜间终端",
-      themeAtelier: "日间学园",
-      btnOffline: "离线巡检",
-      btnLive: "在线出口实测",
-      teleMachine: "主机 / 系统",
       teleProxy: "本机分流口",
       teleEgress: "固定主出口",
       teleRouter: "按应用透明代理",
-      teleTailscale: "Tailscale 状态",
+      teleTailscale: "Tailscale",
       teleFuse: "60s 保险丝",
-      issuesTitle: "检测到阻断项与修复提示",
-      emptyTitle: "本机尚未初始化 machine.json",
-      emptyDesc: "未找到单机配置文件。先运行下面任一条独立引导命令（只生成配置与预览，不会改你正在用的网络）：",
-      hygieneTitle: "防漏结界核验矩阵",
-      colCheck: "核验项",
-      colState: "状态",
-      colDetail: "实测明细",
-      opsTitle: "回溯保险丝与可选多机互联",
-      fuseSubTitle: "60 秒防失联保险丝",
-      liveSubTitle: "在线出口与 Fail-Closed 实测",
-      liveHint: "点击右上角「在线出口实测」验证出口归属国家与死端口断流。",
-      meshSubTitle: "第二层 · 可选多机 SSH 互联",
-      previewTitle: "脱敏配置模板实时预览",
-      btnCopy: "复制配置",
+      teleLive: "在线实测",
+      issuesTitle: "检测到阻断项",
+      emptyDesc: "本机尚未生成 machine.json，先运行任一条只读预览引导：",
+      hygieneTitle: "结界核验明细",
+      previewTitle: "脱敏配置 & Layer 2",
+      btnCopy: "复制",
       copied: "已复制",
-      footerNote: "只读回环控制台 · 绝不外发凭据或回传确认令牌 · 断网可用",
-      wardOkTitle: "结界安定 · 单机防漏门禁全通",
-      wardOkDialogue: "本地分流口、规则顺序、无全局 TUN 与按应用透明代理均处于安全状态，可以安心开工。",
-      wardAlertTitle: "结界警戒 · 发现需处理的阻断项",
-      wardAlertDialogue: "以下阻断项可能引发出口漂移或 IP 泄漏，请按下方清单逐条修复后再重新巡检。",
-      wardUnconfTitle: "等待展开结界 · 尚未初始化本机配置",
-      wardUnconfDialogue: "先在本机执行 bootstrap 引导脚本生成 ~/.config/workstation-net-kit/machine.json，再回来刷新即可。",
-      loadingLive: "正在通过本机代理探测 Cloudflare 出口归属国与死端口断流…",
-      meshOff: "当前为单机独立模式（Layer 2 未启用）。当你有第 2 台电脑时，在 machine.json 开启 mesh.enabled 并配置本地 peers.conf 即可。",
+      wardOkTitle: "结界安定",
+      wardOkDialogue: "本地分流、四段规则序、零全局 TUN 与按应用代理已就绪。",
+      wardAlertTitle: "结界警戒",
+      wardAlertDialogue: "存在可能引发出口漂移或泄漏的阻断项，请先修复。",
+      wardUnconfTitle: "等待初始化",
+      wardUnconfDialogue: "尚未生成 ~/.config/workstation-net-kit/machine.json。",
+      loadingLive: "正在通过本机代理探测出口归属国与死端口断流…",
+      meshOff: "单机独立模式（Layer 2 未启用）。有多台电脑时再开启 mesh.enabled。",
     },
     en: {
-      subtitle: "Standalone Network Ward · 127.0.0.1 Offline-Ready",
-      themeNight: "Night Terminal",
-      themeAtelier: "Atelier Light",
-      btnOffline: "Offline Check",
-      btnLive: "Live Egress Probe",
-      teleMachine: "Host / OS",
       teleProxy: "Local Proxy",
       teleEgress: "Pinned Egress",
       teleRouter: "Per-App Router",
       teleTailscale: "Tailscale",
       teleFuse: "60s Fuse",
-      issuesTitle: "Blocking Issues & Recovery",
-      emptyTitle: "machine.json Not Initialized Yet",
-      emptyDesc: "No standalone config found on this host. Run one of the safe-preview bootstrap scripts below first:",
-      hygieneTitle: "Anti-Leak Hygiene Matrix",
-      colCheck: "Check",
-      colState: "State",
-      colDetail: "Observed Detail",
-      opsTitle: "Rollback Fuse & Optional Mesh",
-      fuseSubTitle: "60-Second Rollback Safety Fuse",
-      liveSubTitle: "Live Egress & Fail-Closed Probe",
-      liveHint: "Click Live Egress Probe to check outbound country code and dead-port fail-closed behavior.",
-      meshSubTitle: "Layer 2 · Optional Multi-Machine SSH",
-      previewTitle: "Sanitized Config Preview",
-      btnCopy: "Copy Config",
+      teleLive: "Live Probe",
+      issuesTitle: "Blocking Issues",
+      emptyDesc: "No machine.json yet. Run one safe-preview bootstrap script first:",
+      hygieneTitle: "Anti-Leak Matrix",
+      previewTitle: "Config Preview & Layer 2",
+      btnCopy: "Copy",
       copied: "Copied",
-      footerNote: "Read-only loopback console · Never exposes secrets or fuse tokens · Works offline",
-      wardOkTitle: "Ward Stable · All Gates Passed",
-      wardOkDialogue: "Local split proxy, anti-leak rule ordering, zero global TUN, and per-app routing are all healthy.",
-      wardAlertTitle: "Ward Alert · Blocking Issues Detected",
-      wardAlertDialogue: "Resolve the blocking items below before trusting this host for pinned AI traffic.",
-      wardUnconfTitle: "Awaiting Initialization · No Local Config",
-      wardUnconfDialogue: "Run the OS bootstrap script once to create ~/.config/workstation-net-kit/machine.json, then refresh.",
-      loadingLive: "Probing Cloudflare trace country and dead-port fail-closed guard…",
-      meshOff: "Standalone mode active (Layer 2 disabled). Enable mesh.enabled in machine.json when adding a 2nd machine.",
+      wardOkTitle: "Ward Stable",
+      wardOkDialogue: "Split proxy, 4-stage rule order, zero TUN, and per-app router are healthy.",
+      wardAlertTitle: "Ward Alert",
+      wardAlertDialogue: "Resolve blocking items below before trusting pinned AI traffic.",
+      wardUnconfTitle: "Init Needed",
+      wardUnconfDialogue: "Run bootstrap once to create ~/.config/workstation-net-kit/machine.json.",
+      loadingLive: "Probing Cloudflare country trace & dead-port fail-closed guard…",
+      meshOff: "Standalone mode (Layer 2 off). Enable mesh.enabled when adding another machine.",
     },
   };
 
   let lang = localStorage.getItem("wnk-lang") || "zh";
   let theme = localStorage.getItem("wnk-theme") || "atelier";
   let lastStatus = null;
+  let lastFetchAt = 0;
+  let inFlight = false;
+  let pollTimer = null;
+  let previewLoaded = false;
   let activePreviewTarget = "mihomo";
 
   const $ = (id) => document.getElementById(id);
@@ -89,11 +67,15 @@
     return (I18N[lang] && I18N[lang][key]) || I18N.zh[key] || key;
   }
 
+  function setDot(id, state) {
+    const el = $(id);
+    if (el) el.className = `dot dot-${state}`;
+  }
+
   function applyTheme(next) {
     theme = next;
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("wnk-theme", theme);
-    $("theme-label").textContent = theme === "atelier" ? t("themeNight") : t("themeAtelier");
   }
 
   function applyLang(next) {
@@ -105,7 +87,6 @@
       const k = el.getAttribute("data-i18n");
       if (k) el.textContent = t(k);
     });
-    $("theme-label").textContent = theme === "atelier" ? t("themeNight") : t("themeAtelier");
     if (lastStatus) renderStatus(lastStatus);
   }
 
@@ -117,107 +98,167 @@
     }
   }
 
-  function badgeEl(kind, text) {
-    const span = document.createElement("span");
-    span.className = `badge badge-${kind}`;
-    span.textContent = text;
-    return span;
+  function currentPollMs() {
+    return document.visibilityState === "hidden" ? HIDDEN_POLL_MS : VISIBLE_POLL_MS;
   }
 
-  function renderHygieneRows(rep) {
-    const tbody = $("hygiene-tbody");
-    tbody.textContent = "";
+  function updatePollFooter(tsSec) {
+    const dt = new Date((tsSec || Date.now() / 1000) * 1000).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    const mode = document.visibilityState === "hidden" ? "120s bg" : "30s";
+    $("poll-meta").textContent = `${dt} · ${mode}`;
+  }
+
+  function scheduleNextPoll() {
+    if (pollTimer !== null) clearTimeout(pollTimer);
+    pollTimer = setTimeout(() => {
+      fetchStatus(false);
+    }, currentPollMs());
+  }
+
+  function renderHygieneList(rep) {
+    const list = $("hygiene-list");
+    list.textContent = "";
     const mc = rep.mihomo_config;
     const ml = rep.mihomo || {};
+    const modeOk = !ml.runtime_mode || ml.runtime_mode === "rule";
+    const ownerOk = ml.port_owner_ok !== false;
     const rows = [
       [
-        lang === "zh" ? "本地分流端口 & 回环控制口" : "Local Proxy & Loopback Controller",
-        ml.listening && ml.controller_loopback !== false && ml.controller_ok ? "ok" : "danger",
-        `127.0.0.1:${ml.port || "?"} (${ml.listening ? "LISTENING" : "DOWN"}) · ctrl=${ml.controller_ok ? "OK" : (ml.controller_loopback === false ? "EXPOSED" : "OFF")}`,
+        lang === "zh" ? "分流端口 · 回环控制 · mode=rule" : "Proxy Port · Loopback Ctrl · mode=rule",
+        ml.listening && ml.controller_loopback !== false && ml.controller_ok && modeOk && ownerOk ? "ok" : "danger",
+        `:${ml.port || "?"} ${ml.listening ? "UP" : "DOWN"} · ctrl=${ml.controller_ok ? "OK" : "OFF"} · mode=${ml.runtime_mode || "rule"}`,
       ],
       [
-        lang === "zh" ? "全局 TUN 禁用 & 双关 IPv6" : "Global TUN Off & IPv6 Disabled",
+        lang === "zh" ? "禁用全局 TUN · 关闭 IPv6" : "Global TUN Off · IPv6 Disabled",
         mc && mc.tun_enabled !== true && mc.ipv6_disabled !== false ? "ok" : (mc ? "danger" : "warn"),
-        mc ? `tun=${String(mc.tun_enabled)} · ipv6_disabled=${String(mc.ipv6_disabled)}` : "mihomo config not found",
+        mc ? `tun=${String(mc.tun_enabled)} · ipv6_off=${String(mc.ipv6_disabled)}` : "config missing",
       ],
       [
-        lang === "zh" ? "固定出口组 & 零 DIRECT 兜底" : "Pinned Egress & Zero DIRECT Fallback",
-        ml.controller_ok && ml.pinned_ok && (ml.alive_nodes || 0) >= 1 && !(ml.direct_fallback_groups || []).length ? "ok" : (ml.controller_ok ? "danger" : "muted"),
+        lang === "zh" ? "固定出口 · 零间接 DIRECT · 无环" : "Pinned Egress · Zero Indirect DIRECT · Acyclic",
+        ml.controller_ok && ml.pinned_ok && (ml.alive_nodes || 0) >= 1 && !(ml.direct_fallback_groups || []).length && !(ml.topology_cycles || []).length
+          ? "ok"
+          : (ml.controller_ok ? "danger" : "muted"),
         ml.controller_ok
-          ? `${ml.pinned_group} -> ${ml.pinned_now || "?"} (alive=${ml.alive_nodes || 0}, direct_leaks=${(ml.direct_fallback_groups || []).length})`
-          : (lang === "zh" ? "控制口未响应" : "Controller unreachable"),
+          ? `${ml.pinned_group}→${ml.pinned_now || "?"} · alive=${ml.alive_nodes || 0} · leaks=${(ml.direct_fallback_groups || []).length} · cycles=${(ml.topology_cycles || []).length}`
+          : "controller unreachable",
       ],
       [
-        lang === "zh" ? "QUIC / STUN 置顶拦截 & Google 4 根域" : "QUIC/STUN Top Block & 4 Google Roots",
-        mc && mc.quic_udp443_reject && mc.stun_udp_reject && !mc.google_stun_shadowed && !(mc.missing_google_pinned || []).length ? "ok" : (mc ? "danger" : "warn"),
+        lang === "zh" ? "四段规则序（QUIC/STUN · Google4 · 无前置 CIDR）" : "4-Stage Rule Order (QUIC/STUN · Google4 · No Early CIDR)",
+        mc && mc.quic_udp443_reject && mc.stun_udp_reject && !mc.google_stun_shadowed && !(mc.missing_google_pinned || []).length && !(mc.cidr_before_protected || []).length
+          ? "ok"
+          : (mc ? "danger" : "warn"),
         mc
-          ? `quic=${mc.quic_udp443_reject} · stun=${mc.stun_udp_reject} · shadowed=${mc.google_stun_shadowed} · missing_google=${(mc.missing_google_pinned || []).length}`
+          ? `quic=${mc.quic_udp443_reject} · stun=${mc.stun_udp_reject} · early_cidr=${(mc.cidr_before_protected || []).length} · miss_g=${(mc.missing_google_pinned || []).length}`
           : "—",
       ],
       [
-        lang === "zh" ? "海外 DNS 防漏 & GEOIP no-resolve" : "DNS Leak Guard & GEOIP no-resolve",
+        lang === "zh" ? "海外 DNS 防漏 · GEOIP no-resolve" : "DNS Leak Guard · GEOIP no-resolve",
         mc && !mc.dns_local_plain && mc.geoip_cn_no_resolve !== false ? "ok" : (mc ? "danger" : "warn"),
-        mc ? `local_plain_dns=${mc.dns_local_plain} · geoip_cn_no_resolve=${mc.geoip_cn_no_resolve}` : "—",
+        mc ? `plain_dns=${mc.dns_local_plain} · no_resolve=${mc.geoip_cn_no_resolve}` : "—",
       ],
       [
         lang === "zh" ? "远控白名单直连" : "Remote-Desktop Direct Bypass",
         mc && !(mc.missing_remote_bypass || []).length ? "ok" : (mc ? "danger" : "warn"),
-        mc ? ((mc.missing_remote_bypass || []).length ? `missing: ${mc.missing_remote_bypass.join(", ")}` : "All required domains DIRECT") : "—",
+        mc ? ((mc.missing_remote_bypass || []).length ? `missing: ${mc.missing_remote_bypass.join(", ")}` : "DIRECT OK") : "—",
       ],
       [
-        lang === "zh" ? "Shell 无条件 Fail-Closed" : "Unconditional Fail-Closed Shell Env",
+        lang === "zh" ? "Shell 无条件 Fail-Closed" : "Unconditional Fail-Closed Shell",
         !(rep.shell_fail_open || []).length ? "ok" : "danger",
-        (rep.shell_fail_open || []).length ? `nc -z guard found (${rep.shell_fail_open.length})` : "No nc -z fail-open guards",
+        (rep.shell_fail_open || []).length ? `nc -z guard (${rep.shell_fail_open.length})` : "No nc -z fail-open",
       ],
       [
-        lang === "zh" ? "按应用透明代理（Antify / ProxyBridge）" : "Per-App Router (Antify / ProxyBridge)",
+        lang === "zh" ? "按应用透明代理" : "Per-App Router",
         rep.per_app_router && (rep.per_app_router.state === "active" || rep.per_app_router.state === "not-configured") ? "ok" : "warn",
-        rep.per_app_router ? `${rep.per_app_router.kind} · state=${rep.per_app_router.state}` : "—",
+        rep.per_app_router ? `${rep.per_app_router.kind} · ${rep.per_app_router.state}` : "—",
       ],
     ];
 
+    let passed = 0;
     rows.forEach(([label, state, detail]) => {
-      const tr = document.createElement("tr");
-      const td1 = document.createElement("td");
-      td1.textContent = label;
-      const td2 = document.createElement("td");
-      td2.appendChild(badgeEl(state, state === "ok" ? "PASS" : (state === "danger" ? "BLOCK" : state.toUpperCase())));
-      const td3 = document.createElement("td");
-      td3.className = "mono";
-      td3.textContent = detail;
-      tr.append(td1, td2, td3);
-      tbody.appendChild(tr);
+      if (state === "ok") passed += 1;
+      const li = document.createElement("li");
+      li.className = "check-item";
+      const top = document.createElement("div");
+      top.className = "check-top";
+      const name = document.createElement("span");
+      name.className = "check-name";
+      name.textContent = label;
+      const badge = document.createElement("span");
+      badge.className = `pill pill-${state}`;
+      badge.textContent = state === "ok" ? "PASS" : (state === "danger" ? "BLOCK" : state.toUpperCase());
+      top.append(name, badge);
+      const det = document.createElement("p");
+      det.className = "check-detail mono";
+      det.textContent = detail;
+      li.append(top, det);
+      list.appendChild(li);
     });
+
+    const sum = $("matrix-summary");
+    sum.textContent = `${passed}/${rows.length}`;
+    sum.className = `pill mono ${passed === rows.length ? "pill-ok" : "pill-danger"}`;
+  }
+
+  function renderMesh(mesh) {
+    const box = $("mesh-content");
+    box.textContent = "";
+    if (!mesh.enabled) {
+      $("mesh-badge").className = "pill pill-muted mono";
+      $("mesh-badge").textContent = "Standalone";
+      box.textContent = t("meshOff");
+      return;
+    }
+    $("mesh-badge").className = "pill pill-ok mono";
+    $("mesh-badge").textContent = `${mesh.count} peers`;
+    if (!mesh.peers || !mesh.peers.length) {
+      box.textContent = mesh.error || `peers.conf missing (${mesh.missing_file || ""})`;
+      return;
+    }
+    const ul = document.createElement("ul");
+    ul.className = "peer-list";
+    mesh.peers.forEach((p) => {
+      const li = document.createElement("li");
+      li.className = "peer-row mono";
+      const left = document.createElement("span");
+      left.textContent = p.name;
+      const right = document.createElement("span");
+      right.textContent = p.ts_ip ? `${p.lan_ip} / ${p.ts_ip}` : p.lan_ip;
+      li.append(left, right);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
 
   function renderStatus(data) {
     lastStatus = data;
-    const banner = $("ward-banner");
+    const widget = $("ward-widget");
     const fuse = data.fuse || { status: "idle" };
     $("val-fuse").textContent = fuse.status === "armed" ? `armed (${fuse.remaining_sec}s)` : fuse.status;
-    $("fuse-detail").textContent =
-      fuse.status === "armed"
-        ? (lang === "zh" ? `保险丝武装中，剩余约 ${fuse.remaining_sec} 秒未确认将自动回滚。` : `Fuse armed: auto-rollback in ~${fuse.remaining_sec}s unless confirmed in a fresh session.`)
-        : fuse.status === "rollback_failed"
-          ? (lang === "zh" ? `上次还原有报错：${(fuse.errors || []).join("; ")}，请运行 wnk recover-if-expired。` : `Rollback had errors: ${(fuse.errors || []).join("; ")}`)
-          : (lang === "zh" ? `当前状态：${fuse.status}（每次改系统代理均经 60 秒独立守护保护）。` : `Status: ${fuse.status} (all OS proxy mutations run under a detached 60s fuse).`);
-
+    setDot("dot-fuse", fuse.status === "rollback_failed" ? "danger" : (fuse.status === "armed" ? "warn" : "ok"));
     renderMesh(data.mesh || { enabled: false, peers: [] });
+    updatePollFooter(data.timestamp);
 
     if (!data.configured || !data.report) {
-      banner.setAttribute("data-state", "unconfigured");
+      widget.setAttribute("data-state", "unconfigured");
       $("ward-title").textContent = t("wardUnconfTitle");
       $("ward-dialogue").textContent = t("wardUnconfDialogue");
       $("ward-stamp").className = "stamp stamp-warn";
-      $("ward-stamp").textContent = "INIT NEEDED";
-      $("val-machine").textContent = `${data.host} (${data.platform})`;
+      $("ward-stamp").textContent = "INIT";
+      $("val-machine").textContent = `${data.host} · ${data.platform}`;
       $("val-proxy").textContent = "—";
       $("val-egress").textContent = "—";
       $("val-router").textContent = "—";
       $("val-tailscale").textContent = "—";
-      $("issues-panel").hidden = true;
+      ["dot-proxy", "dot-egress", "dot-router", "dot-ts"].forEach((id) => setDot(id, "muted"));
+      $("issues-strip").hidden = true;
       $("empty-onboarding").hidden = false;
-      $("hygiene-tbody").innerHTML = "";
+      $("hygiene-list").textContent = "";
+      $("matrix-summary").textContent = "—";
+      $("matrix-summary").className = "pill pill-muted mono";
       return;
     }
 
@@ -227,31 +268,48 @@
     const ts = rep.tailscale || {};
     const rt = rep.per_app_router || {};
 
-    $("val-machine").textContent = `${rep.machine} (${rep.platform})`;
-    $("val-proxy").textContent = ml.listening ? `:${ml.port} LISTENING` : `:${ml.port} DOWN`;
-    $("val-egress").textContent = ml.pinned_now ? `${ml.pinned_group} → ${ml.pinned_now}` : (ml.pinned_group || "—");
-    $("val-router").textContent = `${rt.kind || "none"} (${rt.state || "—"})`;
-    const tsSrc = ts.source === "widget-json-passive" ? "passive" : (ts.source || "cli");
-    $("val-tailscale").textContent = !ts.installed
-      ? "not installed"
-      : `${tsSrc} / exit ${ts.exit_active ? "ON" : "off"}`;
+    $("val-machine").textContent = `${rep.machine} · ${rep.platform}`;
 
-    $("checked-at").textContent = new Date((rep.timestamp || Date.now() / 1000) * 1000).toLocaleTimeString();
+    const modeTag = ml.runtime_mode && ml.runtime_mode !== "rule" ? ` (${ml.runtime_mode}!)` : "";
+    $("val-proxy").textContent = ml.listening ? `:${ml.port} UP${modeTag}` : `:${ml.port} DOWN`;
+    setDot("dot-proxy", ml.listening && ml.controller_ok && (!ml.runtime_mode || ml.runtime_mode === "rule") && ml.port_owner_ok !== false ? "ok" : "danger");
+
+    const egTarget = ml.pinned_now ? `${ml.pinned_group} → ${ml.pinned_now}` : (ml.pinned_group || "—");
+    $("val-egress").textContent = ml.controller_ok ? `${egTarget} (${ml.alive_nodes || 0})` : egTarget;
+    setDot("dot-egress", ml.controller_ok && ml.pinned_ok && (ml.alive_nodes || 0) >= 1 && !(ml.direct_fallback_groups || []).length && !(ml.topology_cycles || []).length ? "ok" : "danger");
+
+    $("val-router").textContent = `${rt.kind || "none"} · ${rt.state || "—"}`;
+    setDot("dot-router", rt.state === "active" || rt.state === "not-configured" ? "ok" : "warn");
+
+    const tsSrc = ts.source === "widget-json-passive" ? "passive" : (ts.source || "cli");
+    if (!ts.installed) {
+      $("val-tailscale").textContent = "not installed";
+      setDot("dot-ts", "ok");
+    } else if (ts.exit_active) {
+      $("val-tailscale").textContent = `${tsSrc} · EXIT ON!`;
+      setDot("dot-ts", "danger");
+    } else if (ts.status_ok === false) {
+      $("val-tailscale").textContent = `${tsSrc} · unknown`;
+      setDot("dot-ts", "warn");
+    } else {
+      $("val-tailscale").textContent = `${tsSrc} · exit off`;
+      setDot("dot-ts", "ok");
+    }
 
     if (rep.ok) {
-      banner.setAttribute("data-state", "ok");
+      widget.setAttribute("data-state", "ok");
       $("ward-title").textContent = t("wardOkTitle");
       $("ward-dialogue").textContent = t("wardOkDialogue");
       $("ward-stamp").className = "stamp stamp-ok";
       $("ward-stamp").textContent = "ALL CLEAR";
-      $("issues-panel").hidden = true;
+      $("issues-strip").hidden = true;
     } else {
-      banner.setAttribute("data-state", "alert");
+      widget.setAttribute("data-state", "alert");
       $("ward-title").textContent = t("wardAlertTitle");
       $("ward-dialogue").textContent = (rep.issues && rep.issues[0] && rep.issues[0].message) || t("wardAlertDialogue");
       $("ward-stamp").className = "stamp stamp-danger";
-      $("ward-stamp").textContent = `${rep.blocking_count} BLOCKING`;
-      $("issues-panel").hidden = false;
+      $("ward-stamp").textContent = `${rep.blocking_count} BLOCK`;
+      $("issues-strip").hidden = false;
       $("issues-count").textContent = String(rep.issues.length);
       const list = $("issues-list");
       list.textContent = "";
@@ -270,56 +328,34 @@
 
     if (rep.live_egress) {
       const lv = rep.live_egress;
-      $("live-detail").textContent = lv.ok
-        ? `Cloudflare loc=${lv.country} (expected=${lv.expected_country || "any"}) · fail_closed_dead_port=${lv.fail_closed_ok ? "PASS" : "LEAK!"}`
-        : `Live probe failed (${lv.error || "network error"}) · fail_closed_dead_port=${lv.fail_closed_ok ? "PASS" : "LEAK!"}`;
+      $("row-live").hidden = false;
+      const ok = Boolean(lv.ok && lv.fail_closed_ok !== false && (!lv.expected_country || lv.country === lv.expected_country));
+      $("val-live").textContent = lv.ok
+        ? `${lv.country} · dead-port ${lv.fail_closed_ok ? "PASS" : "LEAK"}`
+        : `${lv.error || "failed"} · dead-port ${lv.fail_closed_ok ? "PASS" : "LEAK"}`;
+      setDot("dot-live", ok ? "ok" : "danger");
     }
 
-    renderHygieneRows(rep);
-  }
-
-  function renderMesh(mesh) {
-    const box = $("mesh-content");
-    box.textContent = "";
-    if (!mesh.enabled) {
-      $("mesh-badge").className = "badge badge-muted";
-      $("mesh-badge").textContent = "Standalone";
-      box.textContent = t("meshOff");
-      return;
-    }
-    $("mesh-badge").className = "badge badge-ok";
-    $("mesh-badge").textContent = `${mesh.count} peers`;
-    if (!mesh.peers || !mesh.peers.length) {
-      box.textContent = mesh.error || `peers.conf empty or missing (${mesh.missing_file || ""})`;
-      return;
-    }
-    const ul = document.createElement("ul");
-    ul.className = "peer-list";
-    mesh.peers.forEach((p) => {
-      const li = document.createElement("li");
-      li.className = "peer-row mono";
-      const left = document.createElement("span");
-      left.textContent = p.name;
-      const right = document.createElement("span");
-      right.textContent = p.ts_ip ? `${p.lan_ip} / TS ${p.ts_ip}` : p.lan_ip;
-      li.append(left, right);
-      ul.appendChild(li);
-    });
-    box.appendChild(ul);
+    renderHygieneList(rep);
   }
 
   async function fetchStatus(live) {
+    if (inFlight && !live) return;
+    inFlight = true;
     setBusy(true, live);
     try {
       const resp = await fetch(`/api/status?live=${live ? "1" : "0"}`, { cache: "no-store" });
       const data = await resp.json();
+      lastFetchAt = Date.now();
       renderStatus(data);
     } catch (err) {
-      $("ward-banner").setAttribute("data-state", "alert");
-      $("ward-title").textContent = "Console API Error";
+      $("ward-widget").setAttribute("data-state", "alert");
+      $("ward-title").textContent = "Widget API Error";
       $("ward-dialogue").textContent = String(err);
     } finally {
+      inFlight = false;
       setBusy(false, false);
+      scheduleNextPoll();
     }
   }
 
@@ -335,7 +371,8 @@
       const resp = await fetch(`/api/preview?target=${encodeURIComponent(target)}`, { cache: "no-store" });
       const data = await resp.json();
       if (!data.ok) throw new Error(data.error || "preview failed");
-      $("preview-meta").textContent = `${data.filename}  ·  source: ${data.source}  (secrets redacted)`;
+      previewLoaded = true;
+      $("preview-meta").textContent = `${data.filename} · ${data.source} (redacted)`;
       $("preview-code").textContent = data.content;
     } catch (err) {
       $("preview-code").textContent = `Error: ${err}`;
@@ -346,6 +383,12 @@
   $("btn-lang").addEventListener("click", () => applyLang(lang === "zh" ? "en" : "zh"));
   $("btn-offline").addEventListener("click", () => fetchStatus(false));
   $("btn-live").addEventListener("click", () => fetchStatus(true));
+
+  $("drawer-preview").addEventListener("toggle", (ev) => {
+    if (ev.target.open && !previewLoaded) {
+      loadPreview(activePreviewTarget);
+    }
+  });
 
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.addEventListener("click", () => loadPreview(btn.getAttribute("data-target")));
@@ -358,12 +401,20 @@
       $("btn-copy-preview").textContent = t("copied");
       setTimeout(() => { $("btn-copy-preview").textContent = t("btnCopy"); }, 1400);
     } catch (_) {
-      $("btn-copy-preview").textContent = "Select & Ctrl+C";
+      $("btn-copy-preview").textContent = "Ctrl+C";
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    updatePollFooter(lastStatus && lastStatus.timestamp);
+    if (document.visibilityState === "visible" && Date.now() - lastFetchAt > STALE_REFOCUS_MS) {
+      fetchStatus(false);
+    } else {
+      scheduleNextPoll();
     }
   });
 
   applyTheme(theme);
   applyLang(lang);
   fetchStatus(false);
-  loadPreview(activePreviewTarget);
 })();

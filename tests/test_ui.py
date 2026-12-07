@@ -49,11 +49,20 @@ class TestWnkUI(unittest.TestCase):
                         self.assertEqual(r.headers.get("X-Frame-Options"), "DENY")
                         self.assertEqual(r.headers.get("X-Content-Type-Options"), "nosniff")
                         self.assertIn("default-src 'self'", r.headers.get("Content-Security-Policy", ""))
-                        self.assertTrue(len(r.read()) > 100)
+                        body = r.read().decode("utf-8")
+                        self.assertTrue(len(body) > 100)
+                        if path == "/":
+                            self.assertIn('id="drawer-matrix"', body)
+                            self.assertIn('id="drawer-preview"', body)
+                        elif path == "/app.js":
+                            self.assertIn("visibilitychange", body)
+                            self.assertIn("VISIBLE_POLL_MS = 30000", body)
+                            self.assertIn("HIDDEN_POLL_MS = 120000", body)
 
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
                     OPENER.open(base + "/../bin/wnk-ui.py", timeout=5)
                 self.assertEqual(ctx.exception.code, 404)
+                ctx.exception.close()
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -99,6 +108,7 @@ class TestWnkUI(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
                     OPENER.open(base + "/api/preview?target=unknown", timeout=5)
                 self.assertEqual(ctx.exception.code, 400)
+                ctx.exception.close()
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -116,6 +126,43 @@ class TestWnkUI(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
                 t.join(timeout=2)
+
+    def test_single_instance_lock_reuses_live_server_without_spawning_duplicate(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            lock_dir = Path(td) / "lock"
+            srv, base, t = self._start_server(str(Path(td) / "missing.json"), str(Path(td) / "state"))
+            port = srv.server_address[1]
+            lock1 = UI.SingleInstanceLock(lock_dir)
+            try:
+                ok1, existing1 = lock1.acquire()
+                self.assertTrue(ok1)
+                self.assertIsNone(existing1)
+                lock1.write_metadata(port, base + "/")
+
+                # Second lock attempt in the same lock_dir MUST detect active instance
+                lock2 = UI.SingleInstanceLock(lock_dir)
+                ok2, existing2 = lock2.acquire()
+                self.assertFalse(ok2)
+                assert existing2 is not None
+                self.assertEqual(existing2["url"], base + "/")
+                self.assertTrue(existing2["alive"])
+
+                # CLI main() MUST exit 0 cleanly by reusing existing single instance
+                rc = UI.main(["--port", "0", "--lock-dir", str(lock_dir), "--config", str(Path(td) / "missing.json")])
+                self.assertEqual(rc, 0)
+            finally:
+                lock1.release()
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=2)
+
+            # After release, acquiring again succeeds cleanly
+            lock3 = UI.SingleInstanceLock(lock_dir)
+            try:
+                ok3, _ = lock3.acquire()
+                self.assertTrue(ok3)
+            finally:
+                lock3.release()
 
 
 if __name__ == "__main__":

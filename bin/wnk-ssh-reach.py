@@ -40,7 +40,7 @@ def read_cache(cache_path: str, now: float | None = None) -> bool | None:
             flag, ts = fh.read().split()
         ok = flag == "1"
         age = now - float(ts)
-        if 0.0 <= age < TTL_SECONDS[ok]:
+        if -0.5 <= age < TTL_SECONDS[ok]:
             return ok
     except (OSError, ValueError):
         return None
@@ -53,7 +53,7 @@ def write_cache(cache_path: str, ok: bool, now: float | None = None) -> None:
     try:
         os.makedirs(os.path.dirname(cache_path), exist_ok=True)
         with open(tmp, "w", encoding="ascii") as fh:
-            fh.write(f"{int(ok)} {now:.3f}")
+            fh.write(f"{int(ok)} {now:.6f}")
         os.replace(tmp, cache_path)
     except OSError:
         with contextlib.suppress(OSError):

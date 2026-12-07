@@ -63,10 +63,11 @@ else
   fi
 fi
 
-if command -v mihomo >/dev/null 2>&1; then
-  echo "  [OK] mihomo found: $(command -v mihomo)"
+MIHOMO_BIN="$(command -v verge-mihomo 2>/dev/null || command -v mihomo 2>/dev/null || true)"
+if [ -n "$MIHOMO_BIN" ]; then
+  echo "  [OK] mihomo core found: $MIHOMO_BIN"
 else
-  echo "  [TODO] Install mihomo binary (github.com/MetaCubeX/mihomo/releases)"
+  echo "  [TODO] Install mihomo / verge-mihomo binary (github.com/MetaCubeX/mihomo/releases)"
 fi
 
 if command -v tailscale >/dev/null 2>&1; then
@@ -79,8 +80,8 @@ echo
 echo "== Next steps =="
 echo "  1. Fill your VPS nodes in ~/.config/workstation-net-kit/vps-nodes.yaml and re-render mihomo:"
 echo "       wnk render --config \"$CFG\" --nodes-file ~/.config/workstation-net-kit/vps-nodes.yaml --target mihomo --out \"$OUT\""
-echo "  2. Validate, deploy to ~/.config/mihomo-split/config.yaml, and lock against accidental drift:"
-echo "       mkdir -p ~/.config/mihomo-split && mihomo -t -f \"$OUT/mihomo-config.yaml\" && cp \"$OUT/mihomo-config.yaml\" ~/.config/mihomo-split/config.yaml && wnk lock-config ~/.config/mihomo-split/config.yaml"
+echo "  2. Validate (note: use verge-mihomo if installed, and avoid \`sudo bash ~/...\` which expands to /root):"
+echo "       mkdir -p ~/.config/mihomo-split && \"\${MIHOMO_BIN:-mihomo}\" -t -f \"$OUT/mihomo-config.yaml\" && cp \"$OUT/mihomo-config.yaml\" ~/.config/mihomo-split/config.yaml && wnk lock-config ~/.config/mihomo-split/config.yaml"
 echo "  3. Deploy Chrome & Chromium managed WebRTC/DoH policy to BOTH directories (if installed):"
 echo "       sudo install -Dm644 \"$OUT/chrome-managed-policy.json\" /etc/opt/chrome/policies/managed/wnk-hygiene.json"
 echo "       sudo install -Dm644 \"$OUT/chrome-managed-policy.json\" /etc/chromium/policies/managed/wnk-hygiene.json"

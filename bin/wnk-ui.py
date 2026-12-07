@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""wnk-ui.py — Local loopback anime-tactical dashboard for workstation-net-kit (stdlib only).
+"""wnk-ui.py — Compact loopback anime mini-widget server for workstation-net-kit (stdlib only).
 
 Binds STRICTLY to 127.0.0.1 (works 100% offline with zero external CDN requests).
-Read-only and secret-safe: strips controller secrets, proxy credentials, and fuse confirm tokens
-before sending any JSON to the browser.
+Features:
+  - Cross-platform single-instance lock (flock on POSIX / msvcrt on Windows):
+    prevents launching duplicate widget processes; reuses the live instance URL.
+  - Compact standalone window launch (`--app`) via Chromium/Edge/Brave `--app=` mode
+    with graceful fallback to default browser (`--open`).
+  - Read-only and secret-safe: strips controller secrets, proxy credentials, and
+    fuse confirm tokens before sending any JSON to the browser.
 
 Usage:
-  wnk-ui.py [--port 8788] [--config FILE] [--state-dir DIR] [--open]
+  wnk-ui.py [--port 8788] [--config FILE] [--state-dir DIR] [--open] [--app]
 """
 from __future__ import annotations
 
@@ -16,10 +21,13 @@ import importlib.util
 import json
 import os
 import platform
+import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +37,8 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
 UI_DIR = REPO_ROOT / "ui"
 DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), ".config", "workstation-net-kit", "machine.json")
-DEFAULT_STATE = os.path.join(os.path.expanduser("~"), ".cache", "workstation-net-kit", "net-fuse")
+DEFAULT_CACHE = os.path.join(os.path.expanduser("~"), ".cache", "workstation-net-kit")
+DEFAULT_STATE = os.path.join(DEFAULT_CACHE, "net-fuse")
 
 STATIC_ALLOWLIST: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -56,6 +65,166 @@ def _sanitize_cfg(cfg: dict) -> dict:
     if isinstance(proxy, dict) and proxy.get("controller_secret"):
         proxy["controller_secret"] = "***REDACTED***"
     return clean
+
+
+def _probe_existing_health(url: str, timeout: float = 1.5) -> bool:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
+        return False
+    health_url = f"http://127.0.0.1:{parsed.port}/api/health"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(health_url, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            return bool(resp.status == 200 and data.get("ok") and data.get("service") == "wnk-ui")
+    except Exception:
+        return False
+
+
+class SingleInstanceLock:
+    """Cross-platform non-blocking file lock + instance metadata registry."""
+
+    def __init__(self, lock_dir: Path) -> None:
+        self.lock_dir = Path(lock_dir).expanduser()
+        self.lock_file = self.lock_dir / "ui-instance.lock"
+        self.meta_file = self.lock_dir / "ui-instance.json"
+        self._fh = None
+        self.locked = False
+
+    def acquire(self) -> tuple[bool, dict | None]:
+        self.lock_dir.mkdir(parents=True, exist_ok=True)
+        fh = open(self.lock_file, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                if fh.read(1) == b"":
+                    fh.write(b"0")
+                    fh.flush()
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self._fh = fh
+            self.locked = True
+            return True, None
+        except OSError:
+            fh.close()
+            existing = self.read_existing()
+            return False, existing
+
+    def read_existing(self) -> dict | None:
+        if not self.meta_file.is_file():
+            return None
+        try:
+            info = json.loads(self.meta_file.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return None
+        if isinstance(info, dict) and isinstance(info.get("url"), str):
+            info["alive"] = _probe_existing_health(info["url"])
+            return info
+        return None
+
+    def write_metadata(self, port: int, url: str) -> None:
+        if not self.locked:
+            return
+        payload = {
+            "pid": os.getpid(),
+            "port": int(port),
+            "url": url,
+            "started_at": int(time.time()),
+        }
+        tmp = self.lock_dir / f"ui-instance.{os.getpid()}.tmp"
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.meta_file)
+
+    def release(self) -> None:
+        if self.locked:
+            try:
+                if self.meta_file.is_file():
+                    self.meta_file.unlink()
+            except OSError:
+                pass
+        if self._fh is not None:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self._fh.seek(0)
+                    msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                self._fh.close()
+            except OSError:
+                pass
+            self._fh = None
+        self.locked = False
+
+
+def _find_app_browser() -> str | None:
+    """Locate a Chromium-family browser supporting compact frameless `--app=` windows."""
+    if sys.platform == "darwin":
+        cands = [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ]
+        for p in cands:
+            if os.path.isfile(p) and os.access(p, os.X_OK):
+                return p
+        return None
+    if os.name == "nt":
+        roots = [
+            os.environ.get("PROGRAMFILES", ""),
+            os.environ.get("PROGRAMFILES(X86)", ""),
+            os.environ.get("LOCALAPPDATA", ""),
+        ]
+        rels = [
+            r"Google\Chrome\Application\chrome.exe",
+            r"Microsoft\Edge\Application\msedge.exe",
+            r"BraveSoftware\Brave-Browser\Application\brave.exe",
+        ]
+        for r in roots:
+            if not r:
+                continue
+            for rel in rels:
+                p = os.path.join(r, rel)
+                if os.path.isfile(p):
+                    return p
+        return None
+    for name in ("google-chrome", "chromium", "chromium-browser", "brave-browser", "microsoft-edge"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def open_widget_window(url: str, prefer_app: bool = False) -> str:
+    """Open the widget either in compact `--app=` window mode or default browser."""
+    if prefer_app:
+        browser = _find_app_browser()
+        if browser:
+            try:
+                kw: dict = {
+                    "stdin": subprocess.DEVNULL,
+                    "stdout": subprocess.DEVNULL,
+                    "stderr": subprocess.DEVNULL,
+                }
+                if os.name == "nt":
+                    kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+                else:
+                    kw["start_new_session"] = True
+                subprocess.Popen([browser, f"--app={url}", "--window-size=420,660"], **kw)
+                return "app-window"
+            except OSError:
+                pass
+    webbrowser.open(url)
+    return "browser-tab"
 
 
 def read_fuse_summary(state_dir: str) -> dict:
@@ -168,7 +337,7 @@ def build_preview_payload(config_path: str, target: str) -> dict:
 
 def make_handler(config_path: str, state_dir: str, ui_dir: Path = UI_DIR):
     class WnkUIHandler(BaseHTTPRequestHandler):
-        server_version = "wnk-ui/1.0"
+        server_version = "wnk-ui/2.0"
 
         def log_message(self, fmt: str, *args) -> None:
             if os.environ.get("WNK_UI_VERBOSE") == "1":
@@ -207,7 +376,10 @@ def make_handler(config_path: str, state_dir: str, ui_dir: Path = UI_DIR):
                 return
 
             if path == "/api/health":
-                self._send_json(HTTPStatus.OK, {"ok": True, "service": "wnk-ui", "loopback": True})
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"ok": True, "service": "wnk-ui", "loopback": True, "pid": os.getpid()},
+                )
                 return
 
             if path == "/api/status":
@@ -246,28 +418,59 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError):
                 pass
 
-    ap = argparse.ArgumentParser(description="Local loopback anime-tactical UI for workstation-net-kit.")
+    ap = argparse.ArgumentParser(description="Compact loopback anime mini-widget server for workstation-net-kit.")
     ap.add_argument("--port", type=int, default=8788, help="Loopback port on 127.0.0.1 (default: 8788)")
     ap.add_argument("--config", default=os.environ.get("WNK_CONFIG") or DEFAULT_CONFIG, help="Path to machine.json")
     ap.add_argument("--state-dir", default=DEFAULT_STATE, help="Path to net-fuse state directory")
-    ap.add_argument("--open", dest="open_browser", action="store_true", help="Open default browser automatically")
+    ap.add_argument("--lock-dir", default=DEFAULT_CACHE, help="Directory for single-instance lock file")
+    ap.add_argument("--allow-multiple", action="store_true", help="Bypass single-instance lock (for tests/demos only)")
+    ap.add_argument("--open", dest="open_browser", action="store_true", help="Open widget in browser automatically")
+    ap.add_argument("--app", dest="app_window", action="store_true", help="Open widget in compact frameless --app popup window when Chromium/Edge/Brave is available")
     args = ap.parse_args(argv)
 
-    if not (1 <= args.port <= 65535):
+    if not (0 <= args.port <= 65535):
         print(f"error: invalid port {args.port}", file=sys.stderr)
         return 2
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.config, args.state_dir))
-    url = f"http://127.0.0.1:{args.port}/"
-    print(f"[wnk-ui] Listening on {url} (loopback-only, read-only, Ctrl+C to stop)")
-    if args.open_browser:
-        webbrowser.open(url)
+    lock: SingleInstanceLock | None = None
+    if not args.allow_multiple:
+        lock = SingleInstanceLock(Path(args.lock_dir))
+        acquired, existing = lock.acquire()
+        if not acquired:
+            if existing and existing.get("url"):
+                url = existing["url"]
+                status = "alive" if existing.get("alive") else "locked"
+                print(f"[wnk-ui] Single-instance active (PID {existing.get('pid', '?')}, {status}) at {url}")
+                if args.open_browser or args.app_window:
+                    open_widget_window(url, prefer_app=args.app_window)
+                return 0
+            print("[wnk-ui] Another wnk-ui instance already holds the single-instance lock.", file=sys.stderr)
+            return 1
+
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.config, args.state_dir))
+    except OSError as exc:
+        if lock is not None:
+            lock.release()
+        print(f"[wnk-ui] Failed to bind 127.0.0.1:{args.port}: {exc}", file=sys.stderr)
+        return 1
+
+    actual_port = server.server_address[1]
+    url = f"http://127.0.0.1:{actual_port}/"
+    if lock is not None:
+        lock.write_metadata(actual_port, url)
+
+    print(f"[wnk-ui] Compact widget ready on {url} (single-instance, loopback-only, read-only, Ctrl+C to stop)")
+    if args.open_browser or args.app_window:
+        open_widget_window(url, prefer_app=args.app_window)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n[wnk-ui] Shutting down cleanly.")
     finally:
         server.server_close()
+        if lock is not None:
+            lock.release()
     return 0
 
 
