@@ -27,8 +27,10 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using DrawIcon = System.Drawing.Icon;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfColor = System.Windows.Media.Color;
+using WpfPath = System.Windows.Shapes.Path;
 using WpfPoint = System.Windows.Point;
 using WpfSize = System.Windows.Size;
 
@@ -250,7 +252,7 @@ namespace WorkstationNetKit
             return System.Drawing.Color.FromArgb(255, 56, 189, 248);
         }
 
-        private Icon BuildStatusIcon(string mood)
+        private DrawIcon BuildStatusIcon(string mood)
         {
             using (Bitmap bmp = new Bitmap(16, 16))
             using (Graphics g = Graphics.FromImage(bmp))
@@ -276,7 +278,7 @@ namespace WorkstationNetKit
                 IntPtr hIcon = bmp.GetHicon();
                 try
                 {
-                    return (Icon)Icon.FromHandle(hIcon).Clone();
+                    return (DrawIcon)DrawIcon.FromHandle(hIcon).Clone();
                 }
                 finally
                 {
@@ -699,7 +701,7 @@ namespace WorkstationNetKit
             c.Children.Add(ring);
 
             // Tail
-            Path tail = new Path();
+            WpfPath tail = new WpfPath();
             PathGeometry tg = new PathGeometry();
             PathFigure tf = new PathFigure();
             tf.StartPoint = new WpfPoint(66 * s, 77 * s + bobY);
@@ -878,7 +880,7 @@ namespace WorkstationNetKit
 
         private static void AddArc(Canvas c, double x1, double y1, double cx, double cy, double x2, double y2, double s, double dy, WpfColor stroke, double sw)
         {
-            Path p = new Path();
+            WpfPath p = new WpfPath();
             PathGeometry g = new PathGeometry();
             PathFigure f = new PathFigure();
             f.StartPoint = new WpfPoint(x1 * s, y1 * s + dy);
@@ -1090,7 +1092,7 @@ namespace WorkstationNetKit
 
             if (_trayIcon != null)
             {
-                Icon old = _trayIcon.Icon;
+                DrawIcon old = _trayIcon.Icon;
                 _trayIcon.Icon = BuildStatusIcon(mood);
                 if (old != null) old.Dispose();
                 string tip = "workstation-net-kit · " + badge;
