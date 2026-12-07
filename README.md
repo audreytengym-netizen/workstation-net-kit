@@ -26,7 +26,7 @@ Sets up one workstation at a time with **Tailscale + local `mihomo` + per-app pr
 - **Fail-closed split egress**: `mihomo` runs on `127.0.0.1:7897` (`mode: rule`, `ipv6: false`), pins AI/OAuth traffic to a fixed VPS group with no `DIRECT` fallback, blocks UDP 443 (QUIC) and STUN at the top, and puts all `IP-CIDR` rules after protected domains.
 - **Per-app proxy for stubborn apps**: Antify (macOS 14+, `HTTP` upstream + Kill Switch) or ProxyBridge (Windows `SYSTEM` task / Linux eBPF).
 - **60-second rollback fuse**: `wnk apply --fuse 60` backs up OS proxy settings, verifies port liveness and remote-desktop bypass read-back, and auto-reverts in 60 seconds unless confirmed from a new terminal or SSH session.
-- **Desktop pet & tray widgets**: Native macOS (`SwiftUI`) and Windows (`WPF`) single-instance floating cat-spirit widgets plus a cross-platform offline web widget (`wnk widget --app`).
+- **Desktop pet & setup widgets**: Native macOS (`SwiftUI`), Windows (`WPF`), and Linux (`GTK3 + Cairo`) single-instance floating cat-spirit widgets plus an offline web widget (`wnk widget --app`). Every widget includes an **Environment & Setup** tab that checks `Tailscale` / `mihomo` / `Antify` / `ProxyBridge` / local VPS nodes and runs official one-click installs on brand-new machines.
 - **Private data stays local**: Your VPS nodes, secrets, custom rules, and peer IPs live only under `~/.config/workstation-net-kit/` (`0600`) and are never committed.
 
 ```mermaid
@@ -60,15 +60,18 @@ flowchart LR
 
 ## How to Set Up (Step by Step)
 
-### Step 1. Clone and initialize one machine
+### Step 1. Clone, check dependencies, and initialize one machine
 
-Bootstrap scripts only create `~/.config/workstation-net-kit/machine.json`, install the CLI/pre-commit hook, and render preview files. They do **not** change your live network settings.
+On a fresh machine, run `wnk doctor` (or open the widget's **Environment & Setup** tab) to see which components are missing (`Tailscale`, `mihomo`, `Antify` / `ProxyBridge`) and install them from official sources with `wnk install <component>`. Bootstrap scripts only create `~/.config/workstation-net-kit/machine.json`, install the CLI/pre-commit hook, and render preview files — they do **not** change your live network settings.
 
 **macOS (14+)**
 ```bash
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 ./bootstrap/setup-macos.sh --name macbook --remote-desktop sunlogin
+wnk doctor --pretty
+# Optional one-click official installs on a clean Mac:
+wnk install tailscale && wnk install mihomo && wnk install antify
 ```
 
 **Linux (Ubuntu / Debian)**
@@ -76,6 +79,7 @@ cd workstation-net-kit
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 ./bootstrap/setup-linux.sh --name linux-box --remote-desktop sunlogin
+wnk doctor --pretty
 ```
 
 **Windows (10 / 11 PowerShell)**
@@ -84,11 +88,14 @@ git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 .\bootstrap\setup-windows.ps1 -Name win-pc -RemoteDesktop sunlogin
 # Run subcommands with .\bin\wnk.cmd
+.\bin\wnk.cmd doctor --pretty
+.\bin\wnk.cmd install tailscale
 ```
 
 ### Step 2. Add your local VPS nodes (or import an existing `mihomo` config)
 
-- **Fresh setup**: copy the example nodes file and fill in your own VPS endpoints locally:
+- **Easiest (GUI form)**: run `wnk widget --app --open-setup` (or click **Fill VPS** inside any desktop pet's **Environment & Setup** tab). Your VPS address and password/UUID are written only to local `~/.config/workstation-net-kit/vps-nodes.yaml` (`0600`) and never committed.
+- **Fresh CLI setup**: copy the example nodes file and fill in your own VPS endpoints locally:
   ```bash
   cp templates/vps-nodes.example.yaml ~/.config/workstation-net-kit/vps-nodes.yaml
   wnk render \
@@ -128,12 +135,15 @@ wnk app-guard -- open -a Gemini
 
 ### Step 4. Install the desktop pet / status widget (optional)
 
-All widgets enforce a **single-instance lock** (never spawn duplicates) and use **30s visible / 120s hidden** adaptive polling. Click the cat mascot to pet it, click the status pill to switch between the floating pet and the full status card, and hide to the menu bar or tray when not needed.
+All widgets enforce a **single-instance lock** (never spawn duplicates) and use **30s visible / 120s hidden** adaptive polling. Click the cat mascot to pet it, drag to move it, and click the bottom status pill to open the 2-tab card (**Monitor** + **Environment & Setup** with one-click installs and local VPS setup).
 
 ```bash
 # macOS native menu-bar & floating desktop pet (SwiftUI + AppKit)
 ./widgets/macos/build-macos-widget.sh --out ~/Applications
 open ~/Applications/WardWidget.app
+
+# Linux native floating desktop pet (GTK3 + Cairo, zero pip deps on Ubuntu GNOME)
+./widgets/linux/install-linux-widget.sh --autostart --launch
 
 # Windows 10/11 native system-tray & floating desktop pet (built-in .NET WPF, zero SDK install)
 .\widgets\windows\build-windows-widget.ps1 -RegisterStartup -Launch
@@ -148,7 +158,7 @@ wnk widget --app
 
 ### Step 5. Multi-machine monitoring & SSH mesh (optional)
 
-- **Multi-machine status in one widget (`wnk fleet`)**: copy `templates/fleet.example.json` to `~/.config/workstation-net-kit/fleet.json` and list your SSH host aliases. `wnk fleet --gate` and the native macOS/Windows widgets will automatically probe all listed machines in parallel.
+- **Multi-machine status in one widget (`wnk fleet`)**: copy `templates/fleet.example.json` to `~/.config/workstation-net-kit/fleet.json` on any machine where you want all hosts shown together, and list your SSH host aliases. `wnk fleet --gate` and all 3 native widgets (macOS / Linux / Windows) will automatically probe every listed machine in parallel.
 - **LAN-first / Tailscale-fallback SSH (`wnk mesh`)**: if you do not already manage `~/.ssh/config` with another tool, copy `templates/peers.example.conf` to `~/.config/workstation-net-kit/peers.conf` and run:
   ```bash
   wnk mesh init-key --name macbook

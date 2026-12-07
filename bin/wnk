@@ -8,6 +8,8 @@
 #   wnk import-mihomo [wnk-import.py args...]
 #   wnk apply|confirm|rollback|plan|recover-if-expired|chrome-policy [wnk-safe-apply.py args...]
 #   wnk verify [wnk-verify.py args...]
+#   wnk doctor [wnk-env.py doctor args...]
+#   wnk install <init|tailscale|mihomo|antify|proxybridge> [--dry-run]
 #   wnk fleet [wnk-fleet-probe.py args...]
 #   wnk widget|ui [--port 8788] [--config FILE] [--open] [--app]
 #   wnk app-guard [wnk-app-guard.py args...]
@@ -113,6 +115,8 @@ PYEOF
   plan|apply|confirm|rollback|recover-if-expired|chrome-policy)
                  exec "$PY" "$BIN_DIR/wnk-safe-apply.py" "$CMD" "$@" ;;
   verify)        exec "$PY" "$BIN_DIR/wnk-verify.py" "$@" ;;
+  doctor)        exec "$PY" "$BIN_DIR/wnk-env.py" doctor "$@" ;;
+  install)       exec "$PY" "$BIN_DIR/wnk-env.py" install "$@" ;;
   fleet)         exec "$PY" "$BIN_DIR/wnk-fleet-probe.py" "$@" ;;
   widget|ui)     exec "$PY" "$BIN_DIR/wnk-ui.py" "$@" ;;
   app-guard)   exec "$PY" "$BIN_DIR/wnk-app-guard.py" "$@" ;;

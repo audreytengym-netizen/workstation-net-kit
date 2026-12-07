@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import platform
+import secrets
 import shutil
 import socket
 import subprocess
@@ -340,8 +341,10 @@ def build_preview_payload(config_path: str, target: str) -> dict:
 
 
 def make_handler(config_path: str, state_dir: str, ui_dir: Path = UI_DIR):
+    csrf_token = secrets.token_urlsafe(24)
+
     class WnkUIHandler(BaseHTTPRequestHandler):
-        server_version = "wnk-ui/2.0"
+        server_version = "wnk-ui/2.1"
 
         def log_message(self, fmt: str, *args) -> None:
             if os.environ.get("WNK_UI_VERBOSE") == "1":
@@ -365,6 +368,16 @@ def make_handler(config_path: str, state_dir: str, ui_dir: Path = UI_DIR):
             raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self._send_bytes(status, "application/json; charset=utf-8", raw)
 
+        def _check_csrf_and_origin(self) -> bool:
+            host = (self.headers.get("Host") or "").strip().lower()
+            if not (host.startswith("127.0.0.1:") or host.startswith("localhost:") or host in ("127.0.0.1", "localhost")):
+                return False
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and not (origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:")):
+                return False
+            tok = (self.headers.get("X-WNK-Token") or "").strip()
+            return bool(tok and secrets.compare_digest(tok, csrf_token))
+
         def do_GET(self) -> None:
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
@@ -384,6 +397,20 @@ def make_handler(config_path: str, state_dir: str, ui_dir: Path = UI_DIR):
                     HTTPStatus.OK,
                     {"ok": True, "service": "wnk-ui", "loopback": True, "pid": os.getpid()},
                 )
+                return
+
+            if path == "/api/session":
+                self._send_json(HTTPStatus.OK, {"ok": True, "csrf_token": csrf_token})
+                return
+
+            if path == "/api/doctor":
+                try:
+                    env_mod = _load_sibling("wnk_env", "wnk-env.py")
+                    payload = env_mod.run_doctor(Path(config_path))
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+                    return
+                self._send_json(HTTPStatus.OK, payload)
                 return
 
             if path == "/api/status":
@@ -411,6 +438,53 @@ def make_handler(config_path: str, state_dir: str, ui_dir: Path = UI_DIR):
 
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
 
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlsplit(self.path)
+            path = parsed.path
+            if not self._check_csrf_and_origin():
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "CSRF or origin check failed"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+                if length <= 0 or length > 65536:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid JSON body size"})
+                    return
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("JSON body must be an object")
+            except (ValueError, UnicodeDecodeError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Bad request: {exc}"})
+                return
+
+            env_mod = _load_sibling("wnk_env", "wnk-env.py")
+            if path == "/api/setup/install":
+                comp = str(body.get("component") or "").strip().lower()
+                dry = bool(body.get("dry_run", False))
+                try:
+                    res = env_mod.run_install(comp, dry_run=dry, config_path=Path(config_path))
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+                    return
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/setup/vps":
+                try:
+                    res = env_mod.save_local_vps_nodes(body, config_path=Path(config_path))
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                    return
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+                    return
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found"})
+
     return WnkUIHandler
 
 
@@ -430,6 +504,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--allow-multiple", action="store_true", help="Bypass single-instance lock (for tests/demos only)")
     ap.add_argument("--open", dest="open_browser", action="store_true", help="Open widget in browser automatically")
     ap.add_argument("--app", dest="app_window", action="store_true", help="Open widget in compact frameless --app popup window when Chromium/Edge/Brave is available")
+    ap.add_argument("--open-setup", dest="open_setup", action="store_true", help="Open directly with the local environment & VPS setup drawer expanded")
     args = ap.parse_args(argv)
 
     if not (0 <= args.port <= 65535):
@@ -446,7 +521,8 @@ def main(argv: list[str] | None = None) -> int:
                 status = "alive" if existing.get("alive") else "locked"
                 print(f"[wnk-ui] Single-instance active (PID {existing.get('pid', '?')}, {status}) at {url}")
                 if args.open_browser or args.app_window:
-                    open_widget_window(url, prefer_app=args.app_window)
+                    target_url = f"{url}#setup" if args.open_setup else url
+                    open_widget_window(target_url, prefer_app=args.app_window)
                 return 0
             print("[wnk-ui] Another wnk-ui instance already holds the single-instance lock.", file=sys.stderr)
             return 1
@@ -466,7 +542,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[wnk-ui] Compact widget ready on {url} (single-instance, loopback-only, read-only, Ctrl+C to stop)")
     if args.open_browser or args.app_window:
-        open_widget_window(url, prefer_app=args.app_window)
+        target_url = f"{url}#setup" if args.open_setup else url
+        open_widget_window(target_url, prefer_app=args.app_window)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

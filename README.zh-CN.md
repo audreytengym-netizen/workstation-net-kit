@@ -28,21 +28,24 @@
 - **Fail-Closed 分流**：本机 `mihomo`（`127.0.0.1:7897`，`mode: rule`，`ipv6: false`）把 AI / Google 流量固定到指定 VPS 组且严禁 `DIRECT` 兜底；UDP 443（QUIC）和 STUN 置顶拦截；所有 `IP-CIDR` 排在受保护域名之后。
 - **顽固应用单独代理**：macOS 14+ 用 Antify（`HTTP` 上游 + Kill Switch），Windows 用 `ProxyBridge_CLI` 开机任务，Linux 用 ProxyBridge eBPF。
 - **60 秒自动回滚**：`wnk apply --fuse 60` 修改系统代理前先检查端口监听与远控白名单回读，60 秒内未从新终端或新 SSH 确认就自动还原。
-- **原生桌面萌宠小组件**：提供 macOS（SwiftUI）与 Windows（WPF）单实例悬浮萌宠 + 菜单栏/托盘小组件，以及跨平台离线网页浮窗（`wnk widget --app`）。
+- **三平台原生桌面萌宠与首次向导**：提供 macOS（SwiftUI）、Linux（GTK3 + Cairo）和 Windows（WPF）单实例悬浮萌宠小组件，以及离线网页浮窗（`wnk widget --app`）。点开面板内自带「环境与安装」页，新电脑可直接查看 Tailscale / mihomo / Antify / ProxyBridge / VPS 节点是否就绪并走官方源一键安装。
 
 ---
 
 ## 怎么开始（按顺序做完 4 步）
 
-### 第 1 步：克隆仓库并初始化本机配置
+### 第 1 步：克隆仓库、检查环境并初始化
 
-引导脚本只安装命令链接、隐私 pre-commit 钩子、生成本机 `machine.json` 和预览文件，**不会修改当前正在使用的网络设置**。
+新电脑如果还没装 `Tailscale`、`mihomo`、`Antify` 或 `ProxyBridge`，可以先跑 `wnk doctor`（或直接在桌面宠物面板切到「环境与安装」页），按提示用 `wnk install <组件>` 从官方源安装。引导脚本只生成本机 `machine.json` 和预览文件，**不会修改当前正在使用的网络设置**。
 
 **macOS（14+）**
 ```bash
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 ./bootstrap/setup-macos.sh --name macbook --remote-desktop sunlogin
+wnk doctor --pretty
+# 全新电脑可一键走官方源安装缺失组件：
+wnk install tailscale && wnk install mihomo && wnk install antify
 ```
 
 **Linux（Ubuntu / Debian）**
@@ -50,6 +53,7 @@ cd workstation-net-kit
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 ./bootstrap/setup-linux.sh --name linux-box --remote-desktop sunlogin
+wnk doctor --pretty
 ```
 
 **Windows（10 / 11 PowerShell）**
@@ -58,11 +62,14 @@ git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 .\bootstrap\setup-windows.ps1 -Name win-pc -RemoteDesktop sunlogin
 # 后续命令统一使用 .\bin\wnk.cmd
+.\bin\wnk.cmd doctor --pretty
+.\bin\wnk.cmd install tailscale
 ```
 
 ### 第 2 步：配置你自己的 VPS 节点（仅存本机）
 
-- **全新配置**：复制节点模板，填入你自己的 VPS 地址和密码后渲染：
+- **最省事（图形向导）**：运行 `wnk widget --app --open-setup`（或在桌面宠物「环境与安装」页点「填写 VPS」），填完后自动以 `0600` 权限写进本机 `~/.config/workstation-net-kit/vps-nodes.yaml` 并生成预览配置，绝不进 Git。
+- **全新命令行配置**：复制节点模板，填入你自己的 VPS 地址和密码后渲染：
   ```bash
   cp templates/vps-nodes.example.yaml ~/.config/workstation-net-kit/vps-nodes.yaml
   wnk render \
@@ -102,12 +109,15 @@ wnk app-guard -- open -a Gemini
 
 ### 第 4 步：安装桌面萌宠 / 托盘小组件（可选）
 
-所有小组件都带**单实例锁**（重复运行不会多开）和 **30 秒前台 / 120 秒后台自适应轮询**。单击小猫可以摸头互动，点击下方状态胶囊在「悬浮萌宠」和「详细状态卡片」间切换，收起到菜单栏或托盘后动画自动暂停。
+所有小组件都带**单实例锁**（重复运行不会多开）和 **30 秒前台 / 120 秒后台自适应轮询**。单击小猫摸头、拖拽挪位置，点击下方状态胶囊展开双标签面板（**状态监控** + **环境与安装**）。
 
 ```bash
 # macOS 原生菜单栏 + 悬浮萌宠（SwiftUI + AppKit）
 ./widgets/macos/build-macos-widget.sh --out ~/Applications
 open ~/Applications/WardWidget.app
+
+# Linux 原生悬浮萌宠（GTK3 + Cairo，Ubuntu 桌面零 pip 依赖）
+./widgets/linux/install-linux-widget.sh --autostart --launch
 
 # Windows 10/11 原生系统托盘 + 悬浮萌宠（调用系统自带 .NET WPF，无需装 SDK）
 .\widgets\windows\build-windows-widget.ps1 -RegisterStartup -Launch
@@ -122,7 +132,7 @@ wnk widget --app
 
 ### 第 5 步：多机同屏监控与 SSH 互联（可选）
 
-- **在一个小组件里同时看多台机器（`wnk fleet`）**：复制 `templates/fleet.example.json` 到本机 `~/.config/workstation-net-kit/fleet.json`，填入各机器的 SSH 别名。`wnk fleet --gate` 和 macOS / Windows 原生小组件会自动并发拉取所有机器的状态。
+- **在一个小组件里同时看多台机器（`wnk fleet`）**：在任意需要同屏监控多机的电脑上，复制 `templates/fleet.example.json` 到本机 `~/.config/workstation-net-kit/fleet.json`，填入各机器的 SSH 别名。`wnk fleet --gate` 和 macOS / Linux / Windows 原生小组件会自动并发拉取所有机器的状态。
 - **局域网优先 / Tailscale 回落 SSH（`wnk mesh`）**：如果还没有其他工具管理 `~/.ssh/config`，复制 `templates/peers.example.conf` 到 `~/.config/workstation-net-kit/peers.conf` 后执行：
   ```bash
   wnk mesh init-key --name macbook

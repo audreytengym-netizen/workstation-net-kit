@@ -19,6 +19,8 @@ SCRIPT_MAP: dict[str, tuple[str, list[str]]] = {
     "recover-if-expired": ("wnk-safe-apply.py", ["recover-if-expired"]),
     "chrome-policy": ("wnk-safe-apply.py", ["chrome-policy"]),
     "verify": ("wnk-verify.py", []),
+    "doctor": ("wnk-env.py", ["doctor"]),
+    "install": ("wnk-env.py", ["install"]),
     "fleet": ("wnk-fleet-probe.py", []),
     "widget": ("wnk-ui.py", []),
     "ui": ("wnk-ui.py", []),
@@ -31,7 +33,7 @@ SCRIPT_MAP: dict[str, tuple[str, list[str]]] = {
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0].lower() in ("-h", "--help", "help"):
-        print("Usage: wnk <render|import-mihomo|plan|apply|confirm|rollback|recover-if-expired|chrome-policy|verify|fleet|widget|ui|app-guard|mesh|lint|lock-config|unlock-config> [args...]")
+        print("Usage: wnk <render|import-mihomo|plan|apply|confirm|rollback|recover-if-expired|chrome-policy|verify|doctor|install|fleet|widget|ui|app-guard|mesh|lint|lock-config|unlock-config> [args...]")
         return 0
 
     cmd = args[0].lower()

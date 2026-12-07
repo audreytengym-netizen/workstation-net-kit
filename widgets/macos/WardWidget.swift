@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 
@@ -66,6 +67,50 @@ struct LocalMachinePartial: Decodable {
     let guarded_app: GuardedAppConfig?
 }
 
+struct InstallPlan: Decodable {
+    let component: String
+    let method: String
+    let auto_supported: Bool
+    let cmd_display: String
+    let url: String
+    let note: String
+}
+
+struct DoctorItem: Decodable, Identifiable {
+    let id: String
+    let component: String
+    let name: String
+    let installed: Bool
+    let ready: Bool
+    let status: String
+    let detail: String
+    let install_plan: InstallPlan?
+}
+
+struct DoctorSummary: Decodable {
+    let total: Int
+    let ready: Int
+    let all_ready: Bool
+    let missing_installs: [String]
+    let needs_vps: Bool
+}
+
+struct DoctorReport: Decodable {
+    let platform: String
+    let host: String
+    let summary: DoctorSummary
+    let items: [DoctorItem]
+}
+
+struct InstallResult: Decodable {
+    let ok: Bool
+    let manual_required: Bool?
+    let component: String?
+    let url: String?
+    let cmd: String?
+    let message: String?
+}
+
 enum PetMood {
     case loading
     case happy
@@ -91,6 +136,10 @@ final class WardStore: ObservableObject {
     }
     @Published var isWindowVisible = true
     @Published var expandedHostID: String?
+    @Published var selectedTab: Int = 0
+    @Published var doctor: DoctorReport?
+    @Published var isDoctorRefreshing = false
+    @Published var installingComponent: String?
     @Published var guardedAppLabel: String?
     @Published var guardedAppCmd: [String] = []
     @Published var antifyInstalled = false
@@ -140,9 +189,13 @@ final class WardStore: ObservableObject {
         heartBurstCount += 1
         switch mood {
         case .happy:
-            let line = happyLines[happyLineIndex % happyLines.count]
-            happyLineIndex += 1
-            petBubbleText = line
+            if let doc = doctor, !doc.summary.all_ready {
+                petBubbleText = "还有 \(doc.summary.total - doc.summary.ready) 项环境未就绪，点下方胶囊切到「环境与安装」一键搞定喵～"
+            } else {
+                let line = happyLines[happyLineIndex % happyLines.count]
+                happyLineIndex += 1
+                petBubbleText = line
+            }
         case .warn:
             petBubbleText = "有一点小提醒喵，点下面看看～"
         case .alert:
@@ -163,6 +216,7 @@ final class WardStore: ObservableObject {
     func start() {
         reloadLocalOptions()
         refresh()
+        refreshDoctor()
         rescheduleTimer()
     }
 
@@ -353,6 +407,134 @@ final class WardStore: ObservableObject {
             actionIsError = true
             actionNotice = "未找到 /Applications/Antify.app"
         }
+    }
+
+    func refreshDoctor() {
+        guard !isDoctorRefreshing else { return }
+        guard let repoDir = Self.resolveRepoDir() else { return }
+        let scriptPath = (repoDir as NSString).appendingPathComponent("bin/wnk-env.py")
+        guard FileManager.default.isReadableFile(atPath: scriptPath) else { return }
+        let cfgPath = Self.resolveConfigPath()
+        isDoctorRefreshing = true
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            proc.arguments = ["-B", scriptPath, "doctor", "--config", cfgPath]
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            proc.standardInput = FileHandle.nullDevice
+
+            var outData = Data()
+            do {
+                try proc.run()
+                outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+                _ = errPipe.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+            } catch {
+                // ignore and keep previous doctor state
+            }
+
+            let decoded = try? JSONDecoder().decode(DoctorReport.self, from: outData)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isDoctorRefreshing = false
+                if let decoded {
+                    self.doctor = decoded
+                }
+            }
+        }
+    }
+
+    func installComponent(_ item: DoctorItem) {
+        guard installingComponent == nil else { return }
+        guard let plan = item.install_plan else { return }
+        if !plan.auto_supported {
+            if !plan.cmd_display.isEmpty {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(plan.cmd_display, forType: .string)
+            }
+            if !plan.url.isEmpty, let url = URL(string: plan.url) {
+                NSWorkspace.shared.open(url)
+                actionIsError = false
+                actionNotice = "已打开 \(item.name) 官方下载页，并复制命令到剪贴板"
+            } else {
+                actionIsError = false
+                actionNotice = "已复制安装命令：\(plan.cmd_display)"
+            }
+            return
+        }
+
+        guard let repoDir = Self.resolveRepoDir() else { return }
+        let scriptPath = (repoDir as NSString).appendingPathComponent("bin/wnk-env.py")
+        let cfgPath = Self.resolveConfigPath()
+        let comp = item.component
+        let label = item.name
+        installingComponent = comp
+        actionIsError = false
+        actionNotice = "正在通过官方源执行 \(label) 安装，请稍候…"
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            proc.arguments = ["-B", scriptPath, "install", comp, "--config", cfgPath]
+            let outPipe = Pipe()
+            let errPipe = Pipe()
+            proc.standardOutput = outPipe
+            proc.standardError = errPipe
+            proc.standardInput = FileHandle.nullDevice
+
+            var outData = Data()
+            var errMsg = ""
+            do {
+                try proc.run()
+                outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+                errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            } catch {
+                errMsg = error.localizedDescription
+            }
+
+            let parsed = try? JSONDecoder().decode(InstallResult.self, from: outData)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.installingComponent = nil
+                if let parsed {
+                    self.actionIsError = !parsed.ok
+                    self.actionNotice = parsed.message ?? (parsed.ok ? "\(label) 安装完成" : "\(label) 安装未完成")
+                } else {
+                    self.actionIsError = true
+                    self.actionNotice = errMsg.isEmpty ? "\(label) 安装失败，请查看终端输出" : errMsg
+                }
+                self.refreshDoctor()
+                self.refresh()
+            }
+        }
+    }
+
+    func openWebSetupWizard() {
+        guard let repoDir = Self.resolveRepoDir() else { return }
+        let uiScript = (repoDir as NSString).appendingPathComponent("bin/wnk-ui.py")
+        guard FileManager.default.isReadableFile(atPath: uiScript) else {
+            actionIsError = true
+            actionNotice = "未找到 bin/wnk-ui.py"
+            return
+        }
+        let cfgPath = Self.resolveConfigPath()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            proc.arguments = ["-B", uiScript, "--app", "--open-setup", "--config", cfgPath]
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            proc.standardInput = FileHandle.nullDevice
+            try? proc.run()
+        }
+        actionIsError = false
+        actionNotice = "已打开本地配置向导（VPS 节点仅存本机 0600，不进 Git）"
     }
 }
 
@@ -590,7 +772,7 @@ struct WardMascotView: View {
                 tailRight = true
             }
         }
-        .onChange(of: isPetted) { petted in
+        .onBoolChange(isPetted) { petted in
             if petted {
                 heartFloat = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
@@ -736,6 +918,8 @@ struct WardRootView: View {
             VStack(spacing: 9) {
                 headerView
 
+                tabSwitcherView
+
                 if let bubble = store.petBubbleText {
                     HStack(spacing: 6) {
                         Text("🐾")
@@ -777,19 +961,23 @@ struct WardRootView: View {
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 8) {
-                        if let hosts = store.report?.hosts {
-                            ForEach(hosts) { host in
-                                hostCard(host)
+                        if store.selectedTab == 0 {
+                            if let hosts = store.report?.hosts {
+                                ForEach(hosts) { host in
+                                    hostCard(host)
+                                }
+                            } else {
+                                VStack(spacing: 8) {
+                                    ProgressView().controlSize(.small)
+                                    Text("正在并发巡检网络结界…")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 36)
                             }
                         } else {
-                            VStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text("正在并发巡检网络结界…")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 36)
+                            setupTabView
                         }
                     }
                 }
@@ -877,6 +1065,7 @@ struct WardRootView: View {
 
             Button {
                 store.refresh()
+                store.refreshDoctor()
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
@@ -898,6 +1087,142 @@ struct WardRootView: View {
             .buttonStyle(.plain)
             .help("收起到菜单栏（切 120s 省电后台轮询）")
         }
+    }
+
+    private var tabSwitcherView: some View {
+        let ready = store.doctor?.summary.ready ?? 0
+        let total = store.doctor?.summary.total ?? 6
+        let allReady = store.doctor?.summary.all_ready ?? true
+        return HStack(spacing: 6) {
+            tabPill(title: "状态监控", badge: store.compactBadgeText, active: store.selectedTab == 0, dotColor: moodDotColor) {
+                store.selectedTab = 0
+            }
+            tabPill(
+                title: "环境与安装",
+                badge: store.doctor == nil ? "检测中" : "\(ready)/\(total)",
+                active: store.selectedTab == 1,
+                dotColor: allReady ? .green : .orange
+            ) {
+                store.selectedTab = 1
+                if store.doctor == nil { store.refreshDoctor() }
+            }
+        }
+    }
+
+    private func tabPill(title: String, badge: String, active: Bool, dotColor: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Circle().fill(dotColor).frame(width: 6, height: 6)
+                Text(title).font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                Text(badge)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5.5)
+            .padding(.horizontal, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(active ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(active ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var setupTabView: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let sum = store.doctor?.summary {
+                        Text(sum.all_ready ? "本机环境已全部就绪 (\(sum.ready)/\(sum.total))" : "本机环境就绪 \(sum.ready)/\(sum.total)")
+                            .font(.system(size: 12, weight: .semibold))
+                    } else {
+                        Text("正在检查本机组件与配置…")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    Text("新机器首次配置可按项一键安装，VPS 仅存本机 0600")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Button("填写 VPS") {
+                    store.openWebSetupWizard()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)))
+
+            if let items = store.doctor?.items {
+                ForEach(items) { item in
+                    doctorCard(item)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在扫描 Tailscale / mihomo / 路由器 / VPS 节点…")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+            }
+        }
+    }
+
+    private func doctorCard(_ item: DoctorItem) -> some View {
+        let dotCol: Color = item.status == "ready" ? .green : (item.status == "warn" ? .orange : (item.status == "optional" ? .secondary : .red))
+        let isBusy = store.installingComponent == item.component
+        return HStack(alignment: .center, spacing: 8) {
+            Circle().fill(dotCol).frame(width: 7.5, height: 7.5)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text(item.detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            if item.id == "vps_nodes" {
+                Button(item.ready ? "修改 VPS" : "填写 VPS") {
+                    store.openWebSetupWizard()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            } else if item.id == "verify_gate" {
+                Button("重新检测") {
+                    store.refresh()
+                    store.refreshDoctor()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            } else if item.ready {
+                chip(text: "已就绪", color: .green)
+            } else if let plan = item.install_plan {
+                Button(isBusy ? "安装中…" : (plan.auto_supported ? "一键安装" : (plan.url.isEmpty ? "复制命令" : "官方下载"))) {
+                    store.installComponent(item)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+                .disabled(store.installingComponent != nil)
+            } else {
+                chip(text: item.status == "optional" ? "可选" : "待配置", color: dotCol)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(item.ready ? Color.primary.opacity(0.08) : dotCol.opacity(0.35), lineWidth: 0.75)
+        )
     }
 
     private func headerTitle(_ s: FleetSummary?) -> String {
@@ -1171,5 +1496,18 @@ enum WardWidgetApp {
         let delegate = AppDelegate()
         app.delegate = delegate
         app.run()
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func onBoolChange(_ value: Bool, perform action: @escaping (Bool) -> Void) -> some View {
+        if #available(macOS 14.0, *) {
+            self.onChange(of: value) { _, newValue in
+                action(newValue)
+            }
+        } else {
+            self.onChange(of: value, perform: action)
+        }
     }
 }

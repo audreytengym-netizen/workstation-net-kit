@@ -16,6 +16,9 @@
       issuesTitle: "检测到阻断项",
       emptyDesc: "本机尚未生成 machine.json，先运行任一条只读预览引导：",
       hygieneTitle: "结界核验明细",
+      setupTitle: "环境安装 & 本地 VPS 设置",
+      vpsFormTitle: "填写本机 VPS 节点（只写本机 0600 文件，不进 Git）",
+      btnSaveVps: "保存本机节点并渲染预览",
       previewTitle: "脱敏配置 & Layer 2",
       btnCopy: "复制",
       copied: "已复制",
@@ -38,6 +41,9 @@
       issuesTitle: "Blocking Issues",
       emptyDesc: "No machine.json yet. Run one safe-preview bootstrap script first:",
       hygieneTitle: "Anti-Leak Matrix",
+      setupTitle: "Environment & Local VPS Setup",
+      vpsFormTitle: "Local VPS Node (saved 0600 locally, never in Git)",
+      btnSaveVps: "Save Local Node & Render Preview",
       previewTitle: "Config Preview & Layer 2",
       btnCopy: "Copy",
       copied: "Copied",
@@ -60,6 +66,7 @@
   let pollTimer = null;
   let previewLoaded = false;
   let activePreviewTarget = "mihomo";
+  let csrfToken = "";
 
   const $ = (id) => document.getElementById(id);
 
@@ -414,7 +421,141 @@
     }
   });
 
+  async function ensureCsrf() {
+    if (csrfToken) return csrfToken;
+    const resp = await fetch("/api/session", { cache: "no-store" });
+    const data = await resp.json();
+    csrfToken = data.csrf_token || "";
+    return csrfToken;
+  }
+
+  function showSetupMsg(text) {
+    const el = $("setup-msg");
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  async function fetchDoctor() {
+    const list = $("doctor-list");
+    if (!list) return;
+    try {
+      const resp = await fetch("/api/doctor", { cache: "no-store" });
+      const data = await resp.json();
+      list.textContent = "";
+      const sum = data.summary || { ready: 0, total: 0 };
+      const sumEl = $("setup-summary");
+      if (sumEl) {
+        sumEl.textContent = `${sum.ready}/${sum.total}`;
+        sumEl.className = `pill mono ${sum.all_ready ? "pill-ok" : "pill-warn"}`;
+      }
+      if (!sum.all_ready && $("drawer-setup") && !lastStatus?.configured) {
+        $("drawer-setup").open = true;
+      }
+      (data.items || []).forEach((item) => {
+        const li = document.createElement("li");
+        li.className = "check-item";
+        const top = document.createElement("div");
+        top.className = "check-top";
+        const name = document.createElement("span");
+        name.className = "check-name";
+        name.textContent = item.name;
+
+        const right = document.createElement("div");
+        right.style.display = "flex";
+        right.style.gap = "5px";
+        right.style.alignItems = "center";
+
+        const badge = document.createElement("span");
+        const bCls = item.ready ? "ok" : (item.status === "missing" ? "danger" : "warn");
+        badge.className = `pill pill-${bCls}`;
+        badge.textContent = item.ready ? "READY" : (item.status === "missing" ? "MISS" : "CHECK");
+        right.appendChild(badge);
+
+        if (!item.ready && item.install_plan) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mini-action";
+          btn.textContent = item.install_plan.auto_supported
+            ? (lang === "zh" ? "一键安装" : "Install")
+            : (lang === "zh" ? "查看命令" : "How");
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            showSetupMsg(`${item.name}: ${lang === "zh" ? "执行中…" : "Working…"}`);
+            try {
+              const tok = await ensureCsrf();
+              const r = await fetch("/api/setup/install", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-WNK-Token": tok },
+                body: JSON.stringify({ component: item.component, dry_run: !item.install_plan.auto_supported }),
+              });
+              const out = await r.json();
+              showSetupMsg(out.message || out.error || "Done");
+              await fetchDoctor();
+              await fetchStatus(false);
+            } catch (err) {
+              showSetupMsg(String(err));
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          right.appendChild(btn);
+        }
+
+        top.append(name, right);
+        const det = document.createElement("p");
+        det.className = "check-detail mono";
+        det.textContent = item.detail || "";
+        li.append(top, det);
+        list.appendChild(li);
+      });
+    } catch (err) {
+      showSetupMsg(String(err));
+    }
+  }
+
+  $("vps-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = $("btn-save-vps");
+    btn.disabled = true;
+    showSetupMsg(lang === "zh" ? "正在安全保存至本机并渲染…" : "Saving locally…");
+    try {
+      const tok = await ensureCsrf();
+      const resp = await fetch("/api/setup/vps", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-WNK-Token": tok },
+        body: JSON.stringify({
+          protocol: $("vps-proto").value,
+          server: $("vps-server").value,
+          port: Number($("vps-port").value || 443),
+          credential: $("vps-cred").value,
+          sni: $("vps-sni").value,
+          expected_country: $("vps-cc").value,
+        }),
+      });
+      const out = await resp.json();
+      if (!out.ok) throw new Error(out.error || "save failed");
+      $("vps-cred").value = "";
+      showSetupMsg(out.message);
+      await fetchDoctor();
+      await fetchStatus(false);
+    } catch (err) {
+      showSetupMsg(String(err));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("drawer-setup")?.addEventListener("toggle", (ev) => {
+    if (ev.target.open) fetchDoctor();
+  });
+
+  if (window.location.hash === "#setup" && $("drawer-setup")) {
+    $("drawer-setup").open = true;
+  }
+
   applyTheme(theme);
   applyLang(lang);
   fetchStatus(false);
+  fetchDoctor();
 })();

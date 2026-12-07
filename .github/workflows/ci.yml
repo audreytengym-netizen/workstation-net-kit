@@ -30,7 +30,11 @@ jobs:
 
       - name: Check bash syntax (POSIX runners)
         if: runner.os != 'Windows'
-        run: bash -n bin/wnk githooks/pre-commit bootstrap/setup-macos.sh bootstrap/setup-linux.sh widgets/macos/build-macos-widget.sh
+        run: bash -n bin/wnk githooks/pre-commit bootstrap/setup-macos.sh bootstrap/setup-linux.sh widgets/macos/build-macos-widget.sh widgets/linux/install-linux-widget.sh
+
+      - name: Syntax-check Linux native GTK3 pet widget
+        if: runner.os == 'Linux'
+        run: python -B -m py_compile widgets/linux/ward_widget.py
 
       - name: Typecheck macOS native pet widget
         if: runner.os == 'macOS'

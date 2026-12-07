@@ -147,6 +147,33 @@
         </div>
       </dl>
 
+      <details id="drawer-setup" class="drawer">
+        <summary class="drawer-head">
+          <span class="drawer-title" data-i18n="setupTitle">环境安装 &amp; 本地 VPS 设置</span>
+          <span id="setup-summary" class="pill pill-muted mono">—</span>
+        </summary>
+        <div class="drawer-body">
+          <ul id="doctor-list" class="check-list"></ul>
+          <p id="setup-msg" class="setup-msg" hidden></p>
+          <form id="vps-form" class="vps-form">
+            <p class="form-head" data-i18n="vpsFormTitle">填写本机 VPS 节点（只写本机 0600 文件，不进 Git）</p>
+            <div class="form-row">
+              <select id="vps-proto" aria-label="Protocol">
+                <option value="hysteria2">Hysteria2</option>
+                <option value="vless">VLESS (Reality/TLS)</option>
+                <option value="ss">Shadowsocks</option>
+              </select>
+              <input id="vps-port" type="number" value="443" min="1" max="65535" placeholder="Port" />
+              <input id="vps-cc" type="text" value="US" maxlength="2" placeholder="US" />
+            </div>
+            <input id="vps-server" type="text" placeholder="主 VPS 域名或 IP（必填）" required />
+            <input id="vps-cred" type="password" placeholder="密码 / UUID（仅存本机）" required />
+            <input id="vps-sni" type="text" placeholder="SNI 域名（可选，默认同服务器）" />
+            <button id="btn-save-vps" class="btn-full" type="submit" data-i18n="btnSaveVps">保存本机节点并渲染预览</button>
+          </form>
+        </div>
+      </details>
+
       <details id="drawer-matrix" class="drawer">
         <summary class="drawer-head">
           <span class="drawer-title" data-i18n="hygieneTitle">结界核验明细</span>
