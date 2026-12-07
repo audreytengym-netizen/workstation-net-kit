@@ -210,6 +210,17 @@ rules:
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("--gate", res.stdout)
 
+    def test_wnk_cli_dispatcher_forwards_args_and_exit_code(self) -> None:
+        cli = REPO / "bin" / ("wnk.cmd" if os.name == "nt" else "wnk-cli.py")
+        cmd = ["cmd.exe", "/c", str(cli), "verify", "--help"] if os.name == "nt" else [sys.executable, "-B", str(cli), "verify", "--help"]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("--gate", res.stdout)
+
+        bad_cmd = ["cmd.exe", "/c", str(cli), "unknown-subcmd"] if os.name == "nt" else [sys.executable, "-B", str(cli), "unknown-subcmd"]
+        res_bad = subprocess.run(bad_cmd, capture_output=True, text=True, timeout=15)
+        self.assertEqual(res_bad.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
