@@ -1,0 +1,50 @@
+# Copy to a local gitignored file (e.g. ~/.config/workstation-net-kit/vps-nodes.yaml)
+# Pass via: wnk render --config ~/.config/workstation-net-kit/machine.json --nodes-file ~/.config/workstation-net-kit/vps-nodes.yaml --out ~/.config/workstation-net-kit/rendered
+#
+# All IPs below are RFC 5737 documentation placeholders. Replace with your own VPS endpoints.
+# Encoded lesson: newer mihomo removed top-level `global-client-fingerprint`; set `client-fingerprint: chrome` per proxy.
+
+proxies:
+  # Lane 1 (Primary Pinned AI VPS): multiple protocols on the SAME server IP.
+  # When UDP Hysteria2 jitters at peak hours, fallback switches to TCP VLESS-443 on the same IP
+  # so AI accounts never see IP/country jumps.
+  - name: "vps-primary-hy2"
+    type: hysteria2
+    server: 203.0.113.10
+    port: 443
+    password: "REPLACE_WITH_HY2_PASSWORD"
+    sni: "primary.example.com"
+    client-fingerprint: chrome
+    skip-cert-verify: false
+
+  - name: "vps-primary-vless-443"
+    type: vless
+    server: 203.0.113.10
+    port: 443
+    uuid: "00000000-0000-0000-0000-000000000001"
+    tls: true
+    network: tcp
+    flow: xtls-rprx-vision
+    servername: "primary.example.com"
+    client-fingerprint: chrome
+
+  # Lane 2 (Secondary High-Bandwidth VPS): general overseas web/media/downloads.
+  - name: "vps-secondary-hy2"
+    type: hysteria2
+    server: 198.51.100.20
+    port: 443
+    password: "REPLACE_WITH_SECONDARY_HY2_PASSWORD"
+    sni: "secondary.example.com"
+    client-fingerprint: chrome
+    skip-cert-verify: false
+
+  # Optional Lane 3 (Clean Residential Exit via Chained Transit):
+  # If a clean residential IP has poor direct latency from your ISP, chain it through your primary VPS
+  # using `dialer-proxy` so you keep residential IP reputation AND low-jitter transit throughput.
+  # - name: "vps-clean-residential"
+  #   type: socks5
+  #   server: 192.0.2.30
+  #   port: 1080
+  #   username: "REPLACE_WITH_RESIDENTIAL_USER"
+  #   password: "REPLACE_WITH_RESIDENTIAL_PASSWORD"
+  #   dialer-proxy: "AI-EGRESS"

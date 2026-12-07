@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Pre-commit hook: block committing real IPs, SSH keys, personal paths, or secrets.
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+
+pick_python() {
+  if [ -n "${PYTHON:-}" ] && command -v "$PYTHON" >/dev/null 2>&1; then
+    echo "$PYTHON"
+    return
+  fi
+  for cand in python3 python; do
+    local p
+    p="$(command -v "$cand" 2>/dev/null || true)"
+    case "$p" in
+      ""|*WindowsApps*) continue ;;
+      *) echo "$p"; return ;;
+    esac
+  done
+  echo "error: no real python3/python interpreter found (WindowsApps stub skipped)" >&2
+  exit 2
+}
+
+PY="$(pick_python)"
+exec "$PY" "$REPO_ROOT/bin/wnk-privacy-lint.py" --staged --root "$REPO_ROOT"

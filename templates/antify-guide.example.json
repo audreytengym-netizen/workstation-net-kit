@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "platform": "darwin (macOS 14+)",
+  "notice": "Antify is closed-source; this file is a configuration blueprint only and bundles no binary.",
+  "recommended_settings": {
+    "defaultMode": "direct",
+    "bypassPrivateNetworks": true,
+    "canReachPrivateNetwork": false,
+    "dnsRedirectMode": "proxyAppsOnly",
+    "dnsResolutionMode": "remote",
+    "proxyFailureBehavior": "block",
+    "interruptsConnectionsOnGroupSwitch": true,
+    "upstream": {
+      "type": "HTTP",
+      "host": "127.0.0.1",
+      "port": 7897,
+      "failureBehavior": "block",
+      "why_http_not_socks5": "HTTP passes hostnames to mihomo (using pinned DoH) and naturally drops UDP/QUIC. SOCKS5 with remoteDNSServer=8.8.8.8:53 can split-brain DNS to MATCH unless IP-CIDR,8.8.8.8/32 is pinned above MATCH."
+    },
+    "per_app_rules": [
+      {
+        "app": "Gemini",
+        "proxyMode": "proxy",
+        "killSwitch": true,
+        "childrenInherit": true,
+        "spawnedProcessesInherit": true
+      }
+    ]
+  }
+}

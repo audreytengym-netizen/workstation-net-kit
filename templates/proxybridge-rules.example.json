@@ -1,0 +1,82 @@
+{
+  "SchemaVersion": 1,
+  "Comment": "Example fail-closed ProxyBridge profile (Windows). Generate OS-specific profiles with `wnk render --target proxybridge`.",
+  "LocalhostViaProxy": false,
+  "ProxyConfigs": [
+    {
+      "Id": "local-mihomo-http",
+      "Name": "Local-Mihomo-HTTP",
+      "Type": "HTTP",
+      "Host": "127.0.0.1",
+      "Port": "7897",
+      "SendDomainToProxy": true
+    }
+  ],
+  "Rules": [
+    {
+      "Name": "01-Direct-ProxyCore-AntiLoop",
+      "Enabled": true,
+      "ProcessName": "mihomo.exe; clash-verge.exe",
+      "TargetHosts": "*",
+      "TargetPorts": "*",
+      "Protocol": "BOTH",
+      "Action": "DIRECT"
+    },
+    {
+      "Name": "02-Direct-SSH-Tailscale",
+      "Enabled": true,
+      "ProcessName": "sshd.exe; tailscaled.exe; tailscale-ipn.exe",
+      "TargetHosts": "*",
+      "TargetPorts": "*",
+      "Protocol": "BOTH",
+      "Action": "DIRECT"
+    },
+    {
+      "Name": "03-Direct-RemoteDesktop",
+      "Enabled": true,
+      "ProcessName": "SunloginClient.exe; AweSun.exe; OrayRemoteService.exe",
+      "TargetHosts": "*",
+      "TargetPorts": "*",
+      "Protocol": "BOTH",
+      "Action": "DIRECT"
+    },
+    {
+      "Name": "04-Direct-Private-LAN-Tailscale-CIDRs",
+      "Enabled": true,
+      "ProcessName": "*",
+      "TargetHosts": "127.0.0.0/8; 10.0.0.0/8; 172.16.0.0/12; 192.168.0.0/16; 100.64.0.0/10; ::1; fe80::/10",
+      "TargetPorts": "*",
+      "Protocol": "BOTH",
+      "Action": "DIRECT"
+    },
+    {
+      "Name": "05-Direct-RemoteDesktop-And-Domestic-Domains",
+      "Enabled": true,
+      "ProcessName": "*",
+      "TargetDomains": "*.oray.com; *.oray.net; *.awesun.com; *.sunlogin.net; *.deepseek.com; *.bigmodel.cn; *.z.ai",
+      "TargetPorts": "*",
+      "Protocol": "BOTH",
+      "Action": "DIRECT"
+    },
+    {
+      "Name": "06-Block-StubbornApp-QUIC-STUN-UDP",
+      "Enabled": true,
+      "ProcessName": "Gemini.exe; Antigravity.exe",
+      "TargetHosts": "*",
+      "TargetPorts": "443; 3478; 5349; 19302",
+      "Protocol": "UDP",
+      "Action": "BLOCK"
+    },
+    {
+      "Name": "07-Proxy-StubbornApp-TCP-FailClosed",
+      "Enabled": true,
+      "ProcessName": "Gemini.exe; Antigravity.exe",
+      "TargetHosts": "*",
+      "TargetPorts": "*",
+      "Protocol": "TCP",
+      "Action": "PROXY",
+      "ProxyId": "local-mihomo-http",
+      "LocalhostViaProxy": false
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# Optional self-hosted ntfy server config (copy to ~/.config/ntfy/server.yml)
+# Pair with Tailscale so mobile notifications work on LAN and away from home without exposing public ports.
+
+base-url: "http://100.64.0.10:8091"
+# Bind specifically to your Tailscale IP (or LAN IP) so ntfy never listens on public interfaces.
+listen-http: "100.64.0.10:8091"
+cache-file: "/home/alice/.local/state/ntfy/cache.db"
+cache-duration: "72h"
+auth-file: "/home/alice/.local/state/ntfy/user.db"
+
+# Default deny-all: only your random topic acts as a capability URL.
+# Generate a topic with: python3 -c "import secrets; print('wnk-' + secrets.token_hex(12))"
+auth-default-access: "deny-all"
+auth-access:
+  - "everyone:REPLACE_WITH_RANDOM_TOPIC_HEX:rw"
+
+log-level: "info"
+
+# Uncomment only for iOS instant background push (wakes iPhone via ntfy.sh without leaking message body):
+# upstream-base-url: "https://ntfy.sh"

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "machine": {
+    "name": "macbook",
+    "os": "darwin",
+    "role": "standalone"
+  },
+  "proxy": {
+    "enabled": true,
+    "engine": "mihomo",
+    "mixed_port": 7897,
+    "socks_port": 1080,
+    "controller": "127.0.0.1:9090",
+    "controller_secret": "REPLACE_WITH_LOCAL_RANDOM_SECRET",
+    "config_path": "~/.config/mihomo-split/config.yaml",
+    "pinned_group": "AI-EGRESS",
+    "pinned_target": "VPS-PRIMARY",
+    "expected_country": "US",
+    "disable_ipv6": true,
+    "per_app_router": "antify"
+  },
+  "remote_desktop_bypass": {
+    "enabled": true,
+    "preset": "sunlogin",
+    "domains": [
+      ".oray.com",
+      ".oray.net",
+      ".awesun.com",
+      ".sunlogin.net"
+    ],
+    "processes": [
+      "sunlogin",
+      "awesun",
+      "oray"
+    ]
+  },
+  "direct_bypass": [
+    "localhost",
+    "127.0.0.1",
+    "::1",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "100.64.0.0/10"
+  ],
+  "browser_hygiene": {
+    "webrtc_policy": "disable_non_proxied_udp",
+    "doh_mode": "off",
+    "allow_local_webrtc": true
+  },
+  "tailscale": {
+    "enabled": true,
+    "forbid_exit_node": true
+  },
+  "mesh": {
+    "enabled": false,
+    "peers_file": "~/.config/workstation-net-kit/peers.conf"
+  }
+}

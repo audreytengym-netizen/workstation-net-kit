@@ -1,0 +1,39 @@
+# Local machine configs & secrets — NEVER commit these
+*.local.*
+*.secret.*
+machine.json
+peers.conf
+vps-nodes.yaml
+vps-nodes.yml
+mihomo-config.yaml
+mihomo-config.yml
+proxybridge-rules.json
+antify-profile.json
+ntfy-server.yml
+.env
+.env.*
+!.env.example
+.privacy-deny.local
+
+# SSH keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+id_ed25519
+id_ed25519.pub
+id_rsa
+id_rsa.pub
+authorized_keys
+
+# Runtime state, logs & caches
+.cache/
+state/
+out/
+logs/
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+Thumbs.db
