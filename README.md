@@ -66,7 +66,7 @@ flowchart LR
 
 | Layer | Role in Your Party | Core Commands & Files | Required? |
 |---|---|---|---|
-| **Layer 1 · Single-Machine Ward** | Independent network & anti-leak stack for **1 machine** (VPS split routing, per-app ProxyBridge/Antify, 60s rollback fuse, deterministic gate, stubborn-app launcher) | `wnk init`, `wnk render`, `wnk apply --fuse 60`, `wnk verify --gate`, `wnk app-guard` | **Core** |
+| **Layer 1 · Single-Machine Ward** | Independent network & anti-leak stack for **1 machine** (VPS split routing, per-app ProxyBridge/Antify, 60s rollback fuse, deterministic gate, offline anime tactical UI, stubborn-app launcher) | `wnk init`, `wnk render`, `wnk apply --fuse 60`, `wnk verify --gate`, `wnk ui`, `wnk app-guard` | **Core** |
 | **Layer 2 · Optional Multi-Machine Mesh** | Connects **2..N machines** with LAN-first SSH + automatic Tailscale fallback, SSH-banner verification, 60s/20s anti-penalty cache, Windows admin-key ACL fix, optional `ntfy` template | `wnk mesh init-key / apply / test`, `wnk-ssh-reach.py`, `templates/peers.example.conf` | **Optional** |
 
 ---
@@ -134,9 +134,10 @@ wnk plan
 wnk apply --fuse 60
 # -> Open a FRESH terminal or SSH session and run the printed `confirm` command!
 
-# 3. Run the deterministic verification gate:
+# 3. Run the deterministic verification gate or open the offline-ready local UI (127.0.0.1:8788):
 wnk verify --gate --pretty
 wnk verify --live --gate --pretty
+wnk ui --open
 ```
 
 ### Step 4 · (Optional) Link a 2nd / 3rd Machine via Layer 2 Mesh
@@ -147,6 +148,18 @@ wnk mesh init-key --name macbook
 wnk mesh apply --peers ~/.config/workstation-net-kit/peers.conf --self macbook
 wnk mesh test  --peers ~/.config/workstation-net-kit/peers.conf --self macbook
 ```
+
+---
+
+## 🖥️ Local Offline Anime-Tactical Console (`wnk ui`)
+
+Need a visual overview even when your proxy or internet is down? Launch the zero-dependency loopback dashboard on `127.0.0.1:8788` (works 100% offline, supports **Atelier Light / Night Terminal** themes and **ZH / EN** switch, and automatically redacts all controller secrets & fuse tokens):
+
+```bash
+wnk ui --open   # Windows: .\bin\wnk.cmd ui --open
+```
+
+<img src="assets/ui-preview.png" alt="workstation-net-kit local anime-tactical UI preview" width="100%" />
 
 ---
 

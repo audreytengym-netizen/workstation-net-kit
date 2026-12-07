@@ -7,6 +7,7 @@
 #   wnk render [wnk-render.py args...]
 #   wnk apply|confirm|rollback|plan|recover-if-expired|chrome-policy [wnk-safe-apply.py args...]
 #   wnk verify [wnk-verify.py args...]
+#   wnk ui [--port 8788] [--config FILE] [--open]
 #   wnk app-guard [wnk-app-guard.py args...]
 #   wnk mesh [wnk-mesh.py args...]
 #   wnk lint [wnk-privacy-lint.py args...]
@@ -103,6 +104,7 @@ PYEOF
   plan|apply|confirm|rollback|recover-if-expired|chrome-policy)
                exec "$PY" "$BIN_DIR/wnk-safe-apply.py" "$CMD" "$@" ;;
   verify)      exec "$PY" "$BIN_DIR/wnk-verify.py" "$@" ;;
+  ui)          exec "$PY" "$BIN_DIR/wnk-ui.py" "$@" ;;
   app-guard)   exec "$PY" "$BIN_DIR/wnk-app-guard.py" "$@" ;;
   mesh)        exec "$PY" "$BIN_DIR/wnk-mesh.py" "$@" ;;
   lint)        exec "$PY" "$BIN_DIR/wnk-privacy-lint.py" "$@" ;;
@@ -121,6 +123,6 @@ PYEOF
       *)      attrib -R "$target" && echo "[OK] Unlocked (attrib -R): $target" ;;
     esac ;;
   *)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac

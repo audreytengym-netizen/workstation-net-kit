@@ -52,7 +52,7 @@
 
 | 层级 | 定位 | 核心命令 / 模板 | 是否必装 |
 |---|---|---|---|
-| **第一层 · 单机独立结界** | 只管当前这一台电脑：VPS 分流、ProxyBridge / Antify、无条件防漏环境、浏览器真 WebRTC 策略、60 秒回溯保险丝、一键体检、顽固 App 启动防呆 | `bootstrap/setup-*`、`wnk init`、`wnk render`、`wnk apply --fuse 60`、`wnk verify --gate`、`wnk app-guard` | **核心必选** |
+| **第一层 · 单机独立结界** | 只管当前这一台电脑：VPS 分流、ProxyBridge / Antify、无条件防漏环境、浏览器真 WebRTC 策略、60 秒回溯保险丝、一键体检、离线二次元本地面板、顽固 App 启动防呆 | `bootstrap/setup-*`、`wnk init`、`wnk render`、`wnk apply --fuse 60`、`wnk verify --gate`、`wnk ui`、`wnk app-guard` | **核心必选** |
 | **第二层 · 可选多机互联** | 有第 2 / 3 / N 台电脑时按需开启：SSH 局域网优先 / Tailscale 自动回落（防 OpenSSH 10 误封 + 防 TUN 假连通）、跨机公钥同步（含 Windows 管理员密钥 ACL 修复）、可选 `ntfy` 手机推送模板 | `wnk mesh init-key / apply / test`、`wnk-ssh-reach.py`、`templates/peers.example.conf`、`templates/ntfy-server.example.yml` | **按需开启** |
 
 ---
@@ -122,12 +122,25 @@ wnk plan
 wnk apply --fuse 60
 # -> 立刻新开一个终端或新 SSH 连接，执行屏幕打印的 confirm 命令锁定生效！
 
-# 3. 跑确定性防漏门禁体检
+# 3. 跑确定性防漏门禁体检，或打开离线可用的本地二次元结界控制台（127.0.0.1:8788）
 wnk verify --gate --pretty
 wnk verify --live --gate --pretty
+wnk ui --open
 ```
 
 > **配好了想加第 2 / 3 台电脑？** 复制 [templates/peers.example.conf](templates/peers.example.conf) 到本地 `~/.config/workstation-net-kit/peers.conf`，在每台跑 `wnk mesh init-key` → `wnk mesh apply` → `wnk mesh test` 即可完成局域网/Tailscale 自动容灾互联！
+
+---
+
+## 🖥️ 离线可用的二次元本地结界控制台（`wnk ui`）
+
+哪怕代理挂了、断网了也能直接打开排障——纯 Python 标准库、零外部 CDN、只监听 `127.0.0.1:8788`，支持**日间学园 / 夜间终端**双主题与**中/英**切换，所有控制器 `secret` 与保险丝令牌均在服务端脱敏绝不发给浏览器：
+
+```bash
+wnk ui --open   # Windows: .\bin\wnk.cmd ui --open
+```
+
+<img src="assets/ui-preview.png" alt="workstation-net-kit 本地二次元战术控制台实机预览" width="100%" />
 
 ---
 
