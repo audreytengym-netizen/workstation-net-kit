@@ -162,10 +162,14 @@ wnk widget --app     # opens a compact 420×660 frameless popup window (reuses e
 wnk widget --open    # or open in default browser; Windows: .\bin\wnk.cmd widget --app
 ```
 
-**Optional native macOS menu-bar & floating mini-widget** (`LSUIElement=true`, `NSRunningApplication` single-instance guard, frosted `.hudWindow`, pin-on-top, 30s/120s adaptive polling, standalone 1-host or multi-machine `wnk fleet` view via `templates/fleet.example.json`, optional `wnk app-guard` quick launch):
+**Optional native desktop pet & tray widgets** (single-instance guarded, animated chibi cyber-cat guardian mascot with pet-to-blush hearts, seamless **Floating Desktop Pet ↔ Status Card** toggle, 30s/120s adaptive polling, standalone 1-host or multi-machine `wnk fleet` view via `templates/fleet.example.json`):
 
 ```bash
+# macOS (SwiftUI + AppKit menu-bar & floating desktop pet, optional wnk app-guard quick launch):
 ./widgets/macos/build-macos-widget.sh --out ~/Applications
+
+# Windows 10/11 (built-in .NET WPF system-tray & floating desktop pet, zero SDK install):
+.\widgets\windows\build-windows-widget.ps1 -RegisterStartup -Launch
 ```
 
 <p align="center">

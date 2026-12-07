@@ -30,4 +30,13 @@ jobs:
 
       - name: Check bash syntax (POSIX runners)
         if: runner.os != 'Windows'
-        run: bash -n bin/wnk githooks/pre-commit bootstrap/setup-macos.sh bootstrap/setup-linux.sh
+        run: bash -n bin/wnk githooks/pre-commit bootstrap/setup-macos.sh bootstrap/setup-linux.sh widgets/macos/build-macos-widget.sh
+
+      - name: Typecheck macOS native pet widget
+        if: runner.os == 'macOS'
+        run: swiftc -typecheck -parse-as-library -framework AppKit -framework SwiftUI widgets/macos/WardWidget.swift
+
+      - name: Compile Windows native tray/pet widget
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\widgets\windows\build-windows-widget.ps1 -OutDir "$env:RUNNER_TEMP\ward-widget-build"

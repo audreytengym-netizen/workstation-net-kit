@@ -142,10 +142,14 @@ wnk widget --app    # 以 420×660 紧凑独立浮窗打开（推荐）；Window
 wnk widget --open   # 或在默认浏览器中打开
 ```
 
-**macOS 用户还可一键编译原生菜单栏 + 悬浮毛玻璃小组件**（纯 SwiftUI/AppKit、无 Dock 图标、`NSRunningApplication` 单实例保护、置顶开关、30s/120s 自适应轮询；单机开箱即用，本地配置 `templates/fleet.example.json` → `~/.config/workstation-net-kit/fleet.json` 后自动切换为多机同屏 `wnk fleet` 面板，并支持受控 App 一键安全启动）：
+**原生桌面萌宠 + 托盘小组件（macOS & Windows 双平台）**：内置会呼吸漂浮、定时眨眼、点它摸头会脸红冒爱心的**二次元结界守护喵**，支持一键在「透明悬浮萌宠」与「详细状态卡片」间切换；单实例防多开 + 30s/120s 自适应轮询，单机开箱即用，本地配 `fleet.json` 自动切多机同屏：
 
 ```bash
+# macOS（纯 SwiftUI/AppKit 菜单栏 + 悬浮萌宠，支持受控 App 一键安全启动）
 ./widgets/macos/build-macos-widget.sh --out ~/Applications
+
+# Windows 10/11（用系统自带 .NET WPF 零依赖编译系统托盘 + 悬浮萌宠，支持用户级开机自启）
+.\widgets\windows\build-windows-widget.ps1 -RegisterStartup -Launch
 ```
 
 <p align="center">
