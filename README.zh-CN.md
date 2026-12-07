@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.jpg" alt="workstation-net-kit 二次元赛博结界主视觉" width="100%" />
+<img src="assets/banner.jpg" alt="workstation-net-kit 跨平台多机工作站实景" width="100%" />
 
 # ✨ workstation-net-kit
 

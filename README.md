@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.jpg" alt="workstation-net-kit anime hero banner" width="100%" />
+<img src="assets/banner.jpg" alt="workstation-net-kit multi-machine workstation desk" width="100%" />
 
 # ✨ workstation-net-kit
 
