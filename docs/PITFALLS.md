@@ -1,8 +1,9 @@
-# 实战踩坑手册（Pitfalls Handbook）
+# 📖 实战踩坑魔导书（Pitfalls Handbook）
 
-这份文档记录的不是纸面理论，而是我们在 **macOS / Ubuntu Linux / Windows** 跨平台实操 **Tailscale + VPS/mihomo + ProxyBridge + Antify + 远控 + SSH 互联** 时真实踩过的 14 个硬核坑。
-
-每条坑都按**「现象 → 根因 → 本仓库的结构化解法 → 怎么验证」**整理，并已尽可能直接编码进 `bin/wnk-*.py` 的门禁里。
+> [!NOTE]
+> 这不是纸面教程，而是我们在 **macOS / Ubuntu Linux / Windows** 跨平台实操 **Tailscale × VPS/mihomo × ProxyBridge × Antify × 远控 × SSH 互联** 时，真刀真枪踩爆过的 **14 个 Boss 级大坑**。
+>
+> 每条记录都按 **「翻车现象 → 真正元凶 → 本仓库已编码的破局术式 → 怎么验收」** 整理，绝不让你再踩第二遍。
 
 ---
 
