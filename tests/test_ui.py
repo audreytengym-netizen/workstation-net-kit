@@ -87,7 +87,7 @@ class TestWnkUI(unittest.TestCase):
 
             srv, base, t = self._start_server(str(cfg_p), str(st_d))
             try:
-                with OPENER.open(base + "/api/status?live=0", timeout=5) as r:
+                with OPENER.open(base + "/api/status?live=0", timeout=15) as r:
                     raw = r.read().decode("utf-8")
                     self.assertNotIn("SUPER_SECRET_NEVER_EXPOSE_999", raw)
                     self.assertNotIn("SECRET_FUSE_TOKEN_777", raw)

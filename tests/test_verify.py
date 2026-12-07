@@ -280,12 +280,14 @@ rules:
         self.assertFalse(st_drift["status_ok"])
 
     def test_shell_rc_candidates_includes_zdotdir_chain(self) -> None:
-        cands = VERIFY.shell_rc_candidates(home="/home/youruser", env={"ZDOTDIR": "/home/youruser/.config/zsh"})
-        self.assertIn("/home/youruser/.config/zsh/.zshenv", cands)
-        self.assertIn("/home/youruser/.config/zsh/.zprofile", cands)
-        self.assertIn("/home/youruser/.config/zsh/.zshrc", cands)
-        self.assertIn("/home/youruser/.config/zsh/.zlogin", cands)
-        self.assertIn("/home/youruser/.bashrc", cands)
+        home = "/home/youruser"
+        zdot = "/home/youruser/.config/zsh"
+        cands = VERIFY.shell_rc_candidates(home=home, env={"ZDOTDIR": zdot})
+        self.assertIn(os.path.join(zdot, ".zshenv"), cands)
+        self.assertIn(os.path.join(zdot, ".zprofile"), cands)
+        self.assertIn(os.path.join(zdot, ".zshrc"), cands)
+        self.assertIn(os.path.join(zdot, ".zlogin"), cands)
+        self.assertIn(os.path.join(home, ".bashrc"), cands)
 
     def test_forced_proxy_ignores_wildcard_no_proxy_and_blocks_file_redirect(self) -> None:
         seen = []

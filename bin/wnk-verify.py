@@ -682,18 +682,24 @@ def check_mihomo_live(cfg: dict, parsed: dict | None, opener=None, listen_fn=tcp
     try:
         # Step 1: Verify runtime /configs owns the probed inbound port & runs in mode=rule
         try:
-            with http_opener.open(urllib.request.Request(f"http://{ctrl}/configs", headers=headers), timeout=4) as cresp:
+            with http_opener.open(urllib.request.Request(f"http://{ctrl}/configs", headers=headers), timeout=3) as cresp:
                 cjson = json.loads(cresp.read())
             if isinstance(cjson, dict):
                 out["runtime_mode"] = str(cjson.get("mode") or "").lower() or None
                 rt_ports = {cjson.get("mixed-port"), cjson.get("port")}
                 if any(isinstance(p, int) and p > 0 for p in rt_ports):
                     out["port_owner_ok"] = want_port in rt_ports
+        except urllib.error.HTTPError:
+            # Optional if custom mock only implements /proxies (404/405); keep None unless mismatched
+            pass
+        except (urllib.error.URLError, OSError):
+            # Controller socket unreachable: fail fast without waiting a second TCP refusal timeout on /proxies
+            out["controller_ok"] = False
+            return out
         except Exception:
-            # Optional if custom mock only implements /proxies; leave None unless mismatched
             pass
 
-        with http_opener.open(urllib.request.Request(f"http://{ctrl}/proxies", headers=headers), timeout=4) as resp:
+        with http_opener.open(urllib.request.Request(f"http://{ctrl}/proxies", headers=headers), timeout=3) as resp:
             proxies = json.loads(resp.read()).get("proxies") or {}
         out["controller_ok"] = True
         topo = audit_proxy_topology(proxies, exempt_groups=exempt)
