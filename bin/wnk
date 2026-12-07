@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# wnk — Unified single-machine & optional mesh CLI for workstation-net-kit.
+#
+# Subcommands:
+#   wnk init [--name NAME] [--os darwin|linux|windows] [--router antify|proxybridge|system-proxy|none]
+#            [--remote-desktop sunlogin|todesk|rustdesk|none] [--port 7897] [--config FILE] [--force]
+#   wnk render [wnk-render.py args...]
+#   wnk apply|confirm|rollback|plan|recover-if-expired|chrome-policy [wnk-safe-apply.py args...]
+#   wnk verify [wnk-verify.py args...]
+#   wnk app-guard [wnk-app-guard.py args...]
+#   wnk mesh [wnk-mesh.py args...]
+#   wnk lint [wnk-privacy-lint.py args...]
+#   wnk lock-config <file> | unlock-config <file>
+set -euo pipefail
+
+BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$BIN_DIR/.." && pwd)"
+
+pick_python() {
+  # Encoded lesson (macOS): prefer /usr/bin/python3 for system cert chain stability when available.
+  if [ "$(uname -s)" = "Darwin" ] && [ -x /usr/bin/python3 ]; then
+    echo /usr/bin/python3
+    return
+  fi
+  for cand in python3 python; do
+    local p
+    p="$(command -v "$cand" 2>/dev/null || true)"
+    case "$p" in
+      ""|*WindowsApps*) continue ;;
+      *) echo "$p"; return ;;
+    esac
+  done
+  echo "error: no real python3/python interpreter found (WindowsApps stub skipped)" >&2
+  exit 2
+}
+
+PY="$(pick_python)"
+CMD="${1:-help}"
+shift || true
+
+case "$CMD" in
+  init)
+    "$PY" - "$REPO_ROOT/templates/machine.example.json" "$@" <<'PYEOF'
+import argparse, json, os, platform, secrets, socket, sys
+from pathlib import Path
+
+PRESETS = {
+    "sunlogin": ([".oray.com", ".oray.net", ".awesun.com", ".sunlogin.net"], ["sunlogin", "awesun", "oray"]),
+    "todesk": ([".todesk.com", ".todesk.net"], ["todesk", "todeskd"]),
+    "rustdesk": ([".rustdesk.com"], ["rustdesk"]),
+    "none": ([], []),
+}
+
+tmpl_path = Path(sys.argv[1])
+ap = argparse.ArgumentParser(prog="wnk init")
+ap.add_argument("--name", default=socket.gethostname().split(".")[0].lower())
+ap.add_argument("--os", dest="os_name", default=platform.system().lower())
+ap.add_argument("--router", choices=("antify", "proxybridge", "system-proxy", "none"), default=None)
+ap.add_argument("--remote-desktop", choices=("sunlogin", "todesk", "rustdesk", "none"), default="sunlogin")
+ap.add_argument("--port", type=int, default=7897)
+ap.add_argument("--config", default=os.path.join(os.path.expanduser("~"), ".config", "workstation-net-kit", "machine.json"))
+ap.add_argument("--force", action="store_true")
+args = ap.parse_args(sys.argv[2:])
+
+out = Path(args.config).expanduser()
+if out.exists() and not args.force:
+    print(f"[SKIP] Config already exists: {out} (pass --force to overwrite)")
+    raise SystemExit(0)
+
+os_norm = "darwin" if "darwin" in args.os_name or "mac" in args.os_name else ("windows" if "win" in args.os_name else "linux")
+router = args.router or ("antify" if os_norm == "darwin" else "proxybridge")
+
+cfg = json.loads(tmpl_path.read_text(encoding="utf-8-sig"))
+cfg["machine"]["name"] = args.name
+cfg["machine"]["os"] = os_norm
+cfg["proxy"]["mixed_port"] = args.port
+cfg["proxy"]["socks_port"] = 1081 if args.port == 1080 else 1080
+cfg["proxy"]["controller_secret"] = secrets.token_hex(16)
+cfg["proxy"]["per_app_router"] = router
+if os_norm == "windows":
+    cfg["proxy"]["config_path"] = r"C:\ProgramData\mihomo-split\config.yaml"
+else:
+    cfg["proxy"]["config_path"] = "~/.config/mihomo-split/config.yaml"
+
+doms, procs = PRESETS[args.remote_desktop]
+cfg["remote_desktop_bypass"] = {
+    "enabled": args.remote_desktop != "none",
+    "preset": args.remote_desktop,
+    "domains": doms,
+    "processes": procs,
+}
+
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+if os.name != "nt":
+    os.chmod(out, 0o600)
+print(f"[OK] Initialized standalone machine config: {out}")
+print(f"     os={os_norm}, per_app_router={router}, remote_desktop_bypass={args.remote_desktop}")
+print("     Next: edit your VPS nodes locally, then run `wnk render --config ... --out ...`")
+PYEOF
+    ;;
+  render)      exec "$PY" "$BIN_DIR/wnk-render.py" "$@" ;;
+  plan|apply|confirm|rollback|recover-if-expired|chrome-policy)
+               exec "$PY" "$BIN_DIR/wnk-safe-apply.py" "$CMD" "$@" ;;
+  verify)      exec "$PY" "$BIN_DIR/wnk-verify.py" "$@" ;;
+  app-guard)   exec "$PY" "$BIN_DIR/wnk-app-guard.py" "$@" ;;
+  mesh)        exec "$PY" "$BIN_DIR/wnk-mesh.py" "$@" ;;
+  lint)        exec "$PY" "$BIN_DIR/wnk-privacy-lint.py" "$@" ;;
+  lock-config)
+    target="${1:?usage: wnk lock-config <file>}"
+    case "$(uname -s)" in
+      Darwin) chflags uchg "$target" && echo "[OK] Locked (chflags uchg): $target" ;;
+      Linux)  sudo chattr +i "$target" && echo "[OK] Locked (chattr +i): $target" ;;
+      *)      attrib +R "$target" && echo "[OK] Locked (attrib +R): $target" ;;
+    esac ;;
+  unlock-config)
+    target="${1:?usage: wnk unlock-config <file>}"
+    case "$(uname -s)" in
+      Darwin) chflags nouchg "$target" && echo "[OK] Unlocked (chflags nouchg): $target" ;;
+      Linux)  sudo chattr -i "$target" && echo "[OK] Unlocked (chattr -i): $target" ;;
+      *)      attrib -R "$target" && echo "[OK] Unlocked (attrib -R): $target" ;;
+    esac ;;
+  *)
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+esac
