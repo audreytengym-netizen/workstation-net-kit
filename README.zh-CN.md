@@ -39,19 +39,19 @@
 
 - **macOS（14+ Sonoma 及以上）**：
   ```bash
-  git clone https://github.com/<你的账号>/workstation-net-kit.git
+  git clone https://github.com/wchange77/workstation-net-kit.git
   cd workstation-net-kit
   ./bootstrap/setup-macos.sh --name macbook --remote-desktop sunlogin
   ```
 - **Linux（Ubuntu / Debian 等）**：
   ```bash
-  git clone https://github.com/<你的账号>/workstation-net-kit.git
+  git clone https://github.com/wchange77/workstation-net-kit.git
   cd workstation-net-kit
   ./bootstrap/setup-linux.sh --name workstation-linux --remote-desktop sunlogin
   ```
 - **Windows（10 / 11 PowerShell）**：
   ```powershell
-  git clone https://github.com/<你的账号>/workstation-net-kit.git
+  git clone https://github.com/wchange77/workstation-net-kit.git
   cd workstation-net-kit
   .\bootstrap\setup-windows.ps1 -Name win-desktop -RemoteDesktop sunlogin
   ```

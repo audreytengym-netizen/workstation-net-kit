@@ -59,19 +59,19 @@ flowchart LR
 
 - **macOS (14+ Sonoma/Sequoia)**:
   ```bash
-  git clone https://github.com/<your-account>/workstation-net-kit.git
+  git clone https://github.com/wchange77/workstation-net-kit.git
   cd workstation-net-kit
   ./bootstrap/setup-macos.sh --name macbook --remote-desktop sunlogin
   ```
 - **Linux (Ubuntu / Debian)**:
   ```bash
-  git clone https://github.com/<your-account>/workstation-net-kit.git
+  git clone https://github.com/wchange77/workstation-net-kit.git
   cd workstation-net-kit
   ./bootstrap/setup-linux.sh --name workstation-linux --remote-desktop sunlogin
   ```
 - **Windows (10 / 11 PowerShell)**:
   ```powershell
-  git clone https://github.com/<your-account>/workstation-net-kit.git
+  git clone https://github.com/wchange77/workstation-net-kit.git
   cd workstation-net-kit
   .\bootstrap\setup-windows.ps1 -Name win-desktop -RemoteDesktop sunlogin
   ```
