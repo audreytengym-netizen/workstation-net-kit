@@ -366,6 +366,12 @@ def cmd_clear_cache(_args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     ap = argparse.ArgumentParser(description="Optional Layer 2 SSH mesh manager (LAN-first, Tailscale fallback).")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

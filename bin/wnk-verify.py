@@ -685,6 +685,12 @@ def run_verify(cfg: dict, offline: bool = False, live: bool = False) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     ap = argparse.ArgumentParser(description="Read-only workstation network & anti-leak verifier.")
     ap.add_argument("--config", default=os.environ.get("WNK_CONFIG") or DEFAULT_CONFIG)
     ap.add_argument("--offline", action="store_true", help="Skip all external network probes")

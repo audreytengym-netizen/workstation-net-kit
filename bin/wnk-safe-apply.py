@@ -715,6 +715,10 @@ def _pop_opt(argv: list[str], flag: str, default=None):
 
 
 def main(argv: list[str] | None = None, runner=run_cmd, plat: str | None = None, spawn_watcher=spawn_watcher_and_wait_ready) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            with contextlib.suppress(OSError, ValueError):
+                stream.reconfigure(encoding="utf-8", errors="replace")
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["_watch"] and len(argv) == 4:
         return watch_fuse(argv[1], argv[2], float(argv[3]))

@@ -66,6 +66,12 @@ def check_preflight(cfg: dict, verify_mod=None) -> tuple[bool, list[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     ap = argparse.ArgumentParser(description="Fail-closed pre-launch wrapper for stubborn desktop apps.")
     ap.add_argument("--config", default=os.environ.get("WNK_CONFIG") or DEFAULT_CONFIG)
     ap.add_argument("--dry-run", action="store_true", help="Only run preflight checks; do not launch target command")

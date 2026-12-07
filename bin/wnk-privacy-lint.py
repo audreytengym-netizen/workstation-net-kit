@@ -236,7 +236,17 @@ def read_staged_text(root: Path, rel: str) -> str | None:
     return r.stdout.decode("utf-8", errors="replace")
 
 
+def _ensure_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
     ap = argparse.ArgumentParser(description="Scan repository files for real IPs, keys, secrets, and personal paths.")
     ap.add_argument("--all", action="store_true", help="Scan all non-binary files under --root")
     ap.add_argument("--staged", action="store_true", help="Scan git staged blobs (for pre-commit hook)")

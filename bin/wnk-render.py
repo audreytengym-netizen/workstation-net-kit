@@ -514,6 +514,12 @@ unset ALL_PROXY all_proxy
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     ap = argparse.ArgumentParser(description="Render per-machine network & per-app proxy configs.")
     ap.add_argument("--config", required=True, help="Path to machine.json")
     ap.add_argument("--target", choices=("mihomo", "proxybridge", "antify", "shell-env", "all"), default="all")
