@@ -1,57 +1,53 @@
 <div align="center">
 
-<img src="assets/banner.jpg" alt="workstation-net-kit multi-machine workstation desk" width="100%" />
+<img src="assets/banner.jpg" alt="workstation-net-kit workstation desk" width="100%" />
 
-# ✨ workstation-net-kit
+# workstation-net-kit
 
-**Tactical Per-Machine Network Ward · 异世界跨平台单机网络结界术式**
-
-*One standalone machine at a time. Zero global TUN conflicts. Fail-closed by design. 60-second time-rewind rollback fuse.*
+**Standalone per-machine split proxy, anti-leak gate, and desktop pet widget for macOS, Linux, and Windows.**
 
 [![CI](https://github.com/wchange77/workstation-net-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/wchange77/workstation-net-kit/actions/workflows/ci.yml)
-![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Linux%20%7C%20Windows-38bdf8?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.9%2B%20Stdlib%20Only-a78bfa?style=flat-square)
-![Zero Global TUN](https://img.shields.io/badge/Global%20TUN-Disabled%20by%20Design-f472b6?style=flat-square)
-![Safety Fuse](https://img.shields.io/badge/Rollback%20Fuse-60s%20Auto%20Rewind-fbbf24?style=flat-square)
+![OS](https://img.shields.io/badge/OS-macOS%20%7C%20Linux%20%7C%20Windows-38bdf8?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.9%2B%20stdlib%20only-a78bfa?style=flat-square)
+![Global TUN](https://img.shields.io/badge/Global%20TUN-Off-f472b6?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)
 
-[**🌸 简体中文指南 (README.zh-CN.md)**](README.zh-CN.md) · [**📖 19 Boss Pitfalls (中文避坑魔导书)**](docs/PITFALLS.md) · [**🗺️ Architecture**](docs/ARCHITECTURE.md) · [**🛡️ ProxyBridge & Antify**](docs/PROXYBRIDGE_ANTIFY.md) · [**🚀 VPS Split Guide**](docs/VPS_SPLIT_GUIDE.md) · [**🔒 Privacy Gate**](docs/PRIVACY_CHECKLIST.md)
+[简体中文 (README.zh-CN.md)](README.zh-CN.md) · [19 Pitfalls](docs/PITFALLS.md) · [Architecture](docs/ARCHITECTURE.md) · [ProxyBridge & Antify](docs/PROXYBRIDGE_ANTIFY.md) · [VPS Split Guide](docs/VPS_SPLIT_GUIDE.md) · [Privacy Checklist](docs/PRIVACY_CHECKLIST.md)
 
 </div>
 
 ---
 
-> [!TIP]
-> **Why does this spellbook exist?**
-> Running **Tailscale + VPS (`mihomo`) + per-app proxies (`ProxyBridge` / `Antify`) + remote desktop + AI coding agents** across macOS, Linux, and Windows is full of silent traps: global TUN hijacking Tailscale, Windows `ProxyBridgeSvc` idling with zero active rules, macOS polling `Tailscale.app` triggering 15-second restart loops, `nc -z` shell guards leaking your real IP during a 1-second restart, and remote-lockout nightmares.
->
-> `workstation-net-kit` turns every single one of those scars into **reusable per-machine automation, deterministic verification gates, and zero-dependency scripts** — with **zero personal data** baked in.
+## What It Does
 
----
+Sets up one workstation at a time with **Tailscale + local `mihomo` + per-app proxy (`Antify` / `ProxyBridge`) + remote desktop** without enabling global TUN:
 
-## 💠 The Four-Layer Network Ward (Architecture)
-
-Each machine stands completely on its own — like an independent floating atelier with four defensive layers:
+- **No global TUN**: LAN, Tailscale, SSH, and remote desktop stay on the physical NIC.
+- **Fail-closed split egress**: `mihomo` runs on `127.0.0.1:7897` (`mode: rule`, `ipv6: false`), pins AI/OAuth traffic to a fixed VPS group with no `DIRECT` fallback, blocks UDP 443 (QUIC) and STUN at the top, and puts all `IP-CIDR` rules after protected domains.
+- **Per-app proxy for stubborn apps**: Antify (macOS 14+, `HTTP` upstream + Kill Switch) or ProxyBridge (Windows `SYSTEM` task / Linux eBPF).
+- **60-second rollback fuse**: `wnk apply --fuse 60` backs up OS proxy settings, verifies port liveness and remote-desktop bypass read-back, and auto-reverts in 60 seconds unless confirmed from a new terminal or SSH session.
+- **Desktop pet & tray widgets**: Native macOS (`SwiftUI`) and Windows (`WPF`) single-instance floating cat-spirit widgets plus a cross-platform offline web widget (`wnk widget --app`).
+- **Private data stays local**: Your VPS nodes, secrets, custom rules, and peer IPs live only under `~/.config/workstation-net-kit/` (`0600`) and are never committed.
 
 ```mermaid
 flowchart LR
-    subgraph HOST["Standalone Workstation (macOS / Linux / Windows)"]
-        A1["Standard Apps: Browsers, Terminal, CLIs"]
-        A2["Stubborn Apps: ignore proxy (Antify / ProxyBridge)"]
-        A3["Direct Corridor: LAN, Tailscale, SSH, Remote Desktop"]
-        M["Local mihomo Core (127.0.0.1:7897, No Global TUN)"]
+    subgraph HOST["Single Workstation (macOS / Linux / Windows)"]
+        A1["Browsers, Terminal, CLIs"]
+        A2["Stubborn Apps (Antify / ProxyBridge)"]
+        A3["LAN, Tailscale, SSH, Remote Desktop"]
+        M["Local mihomo (127.0.0.1:7897, tun: false)"]
     end
 
-    subgraph LANES["Split Egress Lanes + Anti-Leak Barrier"]
-        L1["AI-EGRESS: Pinned Fixed IP (Same-IP Multi-Protocol, Zero DIRECT)"]
-        L2["MEDIA: Secondary High-Bandwidth VPS"]
-        L3["CLEAN-AI: Optional Chained Residential Exit"]
-        DIR["DIRECT: Physical NIC (LAN / Tailscale / Remote Desktop / CN)"]
-        REJ["REJECT (Top Priority): UDP 443 QUIC + STUN"]
+    subgraph EGRESS["Egress Lanes"]
+        L1["AI-EGRESS (Pinned VPS, no DIRECT)"]
+        L2["MEDIA (Secondary VPS)"]
+        L3["CLEAN-AI (Optional residential exit)"]
+        DIR["DIRECT (Physical NIC)"]
+        REJ["REJECT (UDP 443 QUIC + STUN)"]
     end
 
-    A1 -->|"System Proxy + Unconditional HTTP_PROXY"| M
-    A2 -->|"Per-App Escort + Remote DNS"| M
+    A1 -->|"System Proxy + HTTP_PROXY"| M
+    A2 -->|"Per-App HTTP + Remote DNS"| M
     A3 --> DIR
     M --> L1
     M --> L2
@@ -62,157 +58,136 @@ flowchart LR
 
 ---
 
-## 🧩 Two Modular Layers (Plug In Only What You Need)
+## How to Set Up (Step by Step)
 
-| Layer | Role in Your Party | Core Commands & Files | Required? |
-|---|---|---|---|
-| **Layer 1 · Single-Machine Ward** | Independent network & anti-leak stack for **1 machine** (VPS split routing, per-app ProxyBridge/Antify, 60s rollback fuse, deterministic gate, compact offline anime mini-widget, optional macOS menu-bar widget, stubborn-app launcher) | `wnk init`, `wnk render`, `wnk apply --fuse 60`, `wnk verify --gate`, `wnk widget --app`, `wnk app-guard` | **Core** |
-| **Layer 2 · Optional Multi-Machine Mesh** | Connects **2..N machines** with LAN-first SSH + automatic Tailscale fallback, SSH-banner verification, 60s/20s anti-penalty cache, Windows admin-key ACL fix, optional `ntfy` template | `wnk mesh init-key / apply / test`, `wnk-ssh-reach.py`, `templates/peers.example.conf` | **Optional** |
+### Step 1. Clone and initialize one machine
 
----
+Bootstrap scripts only create `~/.config/workstation-net-kit/machine.json`, install the CLI/pre-commit hook, and render preview files. They do **not** change your live network settings.
 
-## ⚡ Quick Start (One Machine at a Time)
-
-> [!IMPORTANT]
-> Every OS bootstrap script is **safe-preview by default** — it installs the CLI + privacy pre-commit hook, initializes your local `machine.json`, and renders preview configs without touching your live system proxy until you explicitly run `wnk apply`.
-
-<details open>
-<summary><b>🍎 macOS (14+ Sonoma / Sequoia · Antify Kill Switch + mihomo)</b></summary>
-
+**macOS (14+)**
 ```bash
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
 ./bootstrap/setup-macos.sh --name macbook --remote-desktop sunlogin
 ```
 
-</details>
-
-<details>
-<summary><b>🐧 Linux (Ubuntu / Debian · ProxyBridge eBPF + Chrome Managed Policy)</b></summary>
-
+**Linux (Ubuntu / Debian)**
 ```bash
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
-./bootstrap/setup-linux.sh --name workstation-linux --remote-desktop sunlogin
+./bootstrap/setup-linux.sh --name linux-box --remote-desktop sunlogin
 ```
 
-</details>
-
-<details>
-<summary><b>🪟 Windows (10 / 11 PowerShell · ProxyBridge_CLI SYSTEM Task + WinINet Guard)</b></summary>
-
+**Windows (10 / 11 PowerShell)**
 ```powershell
 git clone https://github.com/wchange77/workstation-net-kit.git
 cd workstation-net-kit
-.\bootstrap\setup-windows.ps1 -Name win-desktop -RemoteDesktop sunlogin
-# Use .\bin\wnk.cmd in CMD / PowerShell for all wnk subcommands
+.\bootstrap\setup-windows.ps1 -Name win-pc -RemoteDesktop sunlogin
+# Run subcommands with .\bin\wnk.cmd
 ```
 
-</details>
+### Step 2. Add your local VPS nodes (or import an existing `mihomo` config)
 
-### Step 2 · Supply Your Own VPS Nodes Locally (Never Committed)
+- **Fresh setup**: copy the example nodes file and fill in your own VPS endpoints locally:
+  ```bash
+  cp templates/vps-nodes.example.yaml ~/.config/workstation-net-kit/vps-nodes.yaml
+  wnk render \
+    --config ~/.config/workstation-net-kit/machine.json \
+    --nodes-file ~/.config/workstation-net-kit/vps-nodes.yaml \
+    --out ~/.config/workstation-net-kit/rendered
+  ```
+- **Migrating an existing `mihomo` `config.yaml`**: split your current file into local `vps-nodes.yaml` + `local-overlay.json` + `machine.json` without losing custom groups, DNS policy, sniffers, or listeners:
+  ```bash
+  wnk import-mihomo --from ~/.config/mihomo/config.yaml --name macbook --router antify
+  wnk render --config ~/.config/workstation-net-kit/machine.json --out ~/.config/workstation-net-kit/rendered
+  ```
+
+### Step 3. Validate, lock config, and apply system proxy safely
 
 ```bash
-cp templates/vps-nodes.example.yaml ~/.config/workstation-net-kit/vps-nodes.yaml
-# Edit ~/.config/workstation-net-kit/vps-nodes.yaml with YOUR VPS endpoints & credentials
-# (Already have a hand-tuned mihomo config? Split it locally without touching git:)
-#   wnk import-mihomo --from ~/.config/mihomo/config.yaml
-wnk render \
-  --config ~/.config/workstation-net-kit/machine.json \
-  --nodes-file ~/.config/workstation-net-kit/vps-nodes.yaml \
-  --out ~/.config/workstation-net-kit/rendered
-```
-
-### Step 3 · Validate, Lock Config, and Cast the 60s Rollback Fuse
-
-```bash
-# 1. Validate mihomo YAML, deploy to your config path, start mihomo, then lock against drift:
+# 1. Test the rendered mihomo config, deploy it, start mihomo, then lock the file against drift
 mihomo -t -f ~/.config/workstation-net-kit/rendered/mihomo-config.yaml
 wnk lock-config ~/.config/mihomo-split/config.yaml
 
-# 2. macOS & Windows: apply system proxy & browser hygiene with automatic 60-second rewind
-#    (On Linux: install `wnk chrome-policy` into Chrome & Chromium policy dirs + source proxy-env.sh)
+# 2. Preview and apply OS proxy + browser WebRTC/DoH hygiene with a 60s auto-rollback fuse
+#    (On Linux: install `wnk chrome-policy` to Chrome & Chromium managed policy dirs and source proxy-env.sh)
 wnk plan
 wnk apply --fuse 60
-# -> Open a FRESH terminal or SSH session and run the printed `confirm` command!
+# Open a NEW terminal or SSH session and run the printed `confirm` command within 60 seconds.
 
-# 3. Run the deterministic verification gate or pop open the compact offline mini-widget (single-instance):
+# 3. Run offline and live egress verification gates
 wnk verify --gate --pretty
 wnk verify --live --gate --pretty
+```
+
+For stubborn desktop apps (e.g., apps ignoring `HTTP_PROXY`), launch them through the fail-closed wrapper:
+
+```bash
+wnk app-guard -- open -a Gemini
+```
+
+### Step 4. Install the desktop pet / status widget (optional)
+
+All widgets enforce a **single-instance lock** (never spawn duplicates) and use **30s visible / 120s hidden** adaptive polling. Click the cat mascot to pet it, click the status pill to switch between the floating pet and the full status card, and hide to the menu bar or tray when not needed.
+
+```bash
+# macOS native menu-bar & floating desktop pet (SwiftUI + AppKit)
+./widgets/macos/build-macos-widget.sh --out ~/Applications
+open ~/Applications/WardWidget.app
+
+# Windows 10/11 native system-tray & floating desktop pet (built-in .NET WPF, zero SDK install)
+.\widgets\windows\build-windows-widget.ps1 -RegisterStartup -Launch
+
+# Cross-platform compact offline web widget (127.0.0.1:8788, zero external requests)
 wnk widget --app
 ```
 
-### Step 4 · (Optional) Link a 2nd / 3rd Machine via Layer 2 Mesh
-
-```bash
-cp templates/peers.example.conf ~/.config/workstation-net-kit/peers.conf
-wnk mesh init-key --name macbook
-wnk mesh apply --peers ~/.config/workstation-net-kit/peers.conf --self macbook
-wnk mesh test  --peers ~/.config/workstation-net-kit/peers.conf --self macbook
-```
-
----
-
-## 🖥️ Compact Anime Mini-Widget (`wnk widget`) & Native macOS Menu-Bar Widget
-
-Need an at-a-glance status HUD without opening a sprawling webpage or spawning duplicate apps? Launch the compact floating **anime-tactical mini-widget** on `127.0.0.1:8788` (zero dependencies, 100% offline, **single-instance lock**, **30s visible / 120s hidden adaptive polling**, collapsible detail drawers, **Atelier Light / Night Terminal**, **ZH / EN**, and server-side secret redaction):
-
-```bash
-wnk widget --app     # opens a compact 420×660 frameless popup window (reuses existing instance!)
-wnk widget --open    # or open in default browser; Windows: .\bin\wnk.cmd widget --app
-```
-
-**Optional native desktop pet & tray widgets** (single-instance guarded, animated chibi cyber-cat guardian mascot with pet-to-blush hearts, seamless **Floating Desktop Pet ↔ Status Card** toggle, 30s/120s adaptive polling, standalone 1-host or multi-machine `wnk fleet` view via `templates/fleet.example.json`):
-
-```bash
-# macOS (SwiftUI + AppKit menu-bar & floating desktop pet, optional wnk app-guard quick launch):
-./widgets/macos/build-macos-widget.sh --out ~/Applications
-
-# Windows 10/11 (built-in .NET WPF system-tray & floating desktop pet, zero SDK install):
-.\widgets\windows\build-windows-widget.ps1 -RegisterStartup -Launch
-```
-
 <p align="center">
-  <img src="assets/ui-preview.png" alt="workstation-net-kit compact anime mini-widget preview" width="460" />
+  <img src="assets/ui-preview.png" alt="workstation-net-kit compact widget preview" width="420" />
 </p>
 
----
+### Step 5. Multi-machine monitoring & SSH mesh (optional)
 
-## ⚔️ 19 Boss-Level Pitfalls Encoded as Structural Guards
-
-Full breakdown of all **19 battle-tested pitfalls** lives in [**docs/PITFALLS.md**](docs/PITFALLS.md). Here are the biggest traps this toolkit eliminates automatically:
-
-| # | Boss Pitfall | Structural Guard in `workstation-net-kit` |
-|---|---|---|
-| **01** | Windows `ProxyBridgeSvc.exe` shows `RUNNING` but loads **zero rules** without GUI | `-RegisterProxyBridgeTask` runs `ProxyBridge_CLI.exe` via `SYSTEM` task; `wnk verify` flags `standby-svc-only` |
-| **02** | macOS polling `Tailscale.app/Contents/MacOS/Tailscale` causes a **15s restart loop** | `wnk verify` checks dual-stack kernel routes (`ifconfig` + `route -n get`) & passive `WidgetStatusData.json`, never calling `Tailscale.app` |
-| **03** | Antify `SOCKS5` sends `8.8.8.8:53` as raw IP → **DNS leaks to secondary VPS** | Recommends `HTTP` upstream + places `IP-CIDR,8.8.8.8/32,<AI-EGRESS>,no-resolve` in Stage 3 (after protected AI domains) |
-| **04** | Shell `if nc -z 127.0.0.1 7897` turns a 1s restart into a **Fail-Open IP leak** | Unconditional `HTTP_PROXY`/`HTTPS_PROXY` + `unset ALL_PROXY`; `wnk verify` scans `ZDOTDIR` + full zsh chain |
-| **05** | `IP-CIDR` / `DOMAIN-KEYWORD` before protected AI domains breaks routing & triggers `no-resolve` bugs | Four-Stage Strict Rule Ordering in `wnk render`; `wnk verify` blocks `cidr-or-keyword-before-protected` & `google-stun-shadowed` |
-| **06** | Multi-hop indirect `DIRECT`/`COMPATIBLE`/`PASS` fallback or `mode: direct` silently leaks traffic | Three-color DFS topology audit + `/configs` port-ownership & `mode: rule` gate in `wnk verify` & `wnk app-guard` |
-| **07** | Chrome silently ignores deprecated `WebRtcIPHandlingPolicy` | Uses real `WebRtcIPHandling` + `WebRtcIPHandlingUrl` + `DnsOverHttpsMode: off` across Chrome & Chromium |
-| **08** | Editing proxy over SSH / remote desktop locks you out permanently | `wnk apply` verifies port + reads back remote-desktop bypass + arms detached 60s rollback watcher |
-| **09** | Duplicate HUD instances & aggressive background polling drain CPU / clutter the desktop | Cross-platform single-instance lock (`flock`/`msvcrt` + macOS `NSRunningApplication`) + 30s/120s adaptive polling |
+- **Multi-machine status in one widget (`wnk fleet`)**: copy `templates/fleet.example.json` to `~/.config/workstation-net-kit/fleet.json` and list your SSH host aliases. `wnk fleet --gate` and the native macOS/Windows widgets will automatically probe all listed machines in parallel.
+- **LAN-first / Tailscale-fallback SSH (`wnk mesh`)**: if you do not already manage `~/.ssh/config` with another tool, copy `templates/peers.example.conf` to `~/.config/workstation-net-kit/peers.conf` and run:
+  ```bash
+  wnk mesh init-key --name macbook
+  wnk mesh apply --peers ~/.config/workstation-net-kit/peers.conf --self macbook
+  wnk mesh test  --peers ~/.config/workstation-net-kit/peers.conf --self macbook
+  ```
 
 ---
 
-## 🤖 Summon Your AI Familiar (`skills/`)
+## Pitfalls Prevented by Default
 
-Drop `skills/*` into `~/.claude/skills`, `~/.codex/skills`, `~/.gemini/config/skills`, or `.agents/skills/` and let your AI coding agent handle each workstation safely:
+All 19 documented issues and fixes are in [docs/PITFALLS.md](docs/PITFALLS.md). Key checks enforced in code:
 
-| Skill | What It Automates |
+| Issue | Guard in `workstation-net-kit` |
 |---|---|
-| [`machine-net-setup`](skills/machine-net-setup/SKILL.md) | Step-by-step standalone setup on macOS / Linux / Windows with 60s fuse & verification gate |
-| [`machine-net-troubleshoot`](skills/machine-net-troubleshoot/SKILL.md) | Fast diagnosis matrix for ProxyBridge, Antify, Tailscale, DNS, WebRTC, and SSH fallback |
-| [`mesh-add-machine`](skills/mesh-add-machine/SKILL.md) | Optional Layer 2 onboarding for a 2nd / 3rd / Nth workstation |
+| Windows `ProxyBridgeSvc.exe` stays running with 0 rules without GUI | `-RegisterProxyBridgeTask` runs `ProxyBridge_CLI.exe` under `SYSTEM`; `wnk verify` flags `standby-svc-only` |
+| macOS polling `Tailscale.app` triggers 15s restart loops | `wnk verify` reads dual-stack kernel routes (`ifconfig` + `route -n get`) and passive `WidgetStatusData.json`; never invokes `Tailscale.app` |
+| Antify `SOCKS5` leaks `8.8.8.8:53` DNS to secondary VPS | Recommends `HTTP` upstream and places `IP-CIDR,8.8.8.8/32` in Stage 3 |
+| Shell `if nc -z 127.0.0.1 7897` leaks direct IP during restarts | Unconditional `HTTP_PROXY`/`HTTPS_PROXY` + `unset ALL_PROXY`; `wnk verify` scans `ZDOTDIR` and shell rc chain |
+| `IP-CIDR` / `DOMAIN-KEYWORD` before protected domains or STUN shadowing | Strict 4-stage rule ordering in `wnk render`; `wnk verify` blocks `cidr-or-keyword-before-protected` and `google-stun-shadowed` |
+| Multi-hop indirect `DIRECT`/`COMPATIBLE`/`PASS` fallback or `mode: direct` | 3-color DFS topology audit + runtime `/configs` mode and port-owner check |
+| Deprecated Chrome `WebRtcIPHandlingPolicy` silently ignored | Uses `WebRtcIPHandling` + `WebRtcIPHandlingUrl` + `DnsOverHttpsMode: off` across Chrome & Chromium |
+| Remote SSH lockout while editing proxy settings | Port check + remote-desktop bypass read-back + detached 60s rollback watcher |
+| Duplicate status apps and excessive background polling | Cross-platform single-instance locks (`flock`/`msvcrt`/`NSRunningApplication`/`Mutex`) + 30s/120s adaptive polling |
 
 ---
 
-## 🔒 Privacy & Third-Party Notice
+## AI Agent Skills (`skills/`)
 
-> [!CAUTION]
-> **Zero Personal Data Promise**: This repository ships with [`bin/wnk-privacy-lint.py`](bin/wnk-privacy-lint.py) and [`githooks/pre-commit`](githooks/pre-commit). Every commit is scanned automatically for real public IPs, Tailscale domains, SSH keys, personal home paths, and secrets.
+Copy `skills/*` to `~/.claude/skills`, `~/.codex/skills`, `~/.gemini/config/skills`, or `.agents/skills/` if you want an AI coding agent to run setup or diagnostics for you:
 
-- Licensed under the [MIT License](LICENSE).
-- **ProxyBridge** (`InterceptSuite/ProxyBridge`) and **mihomo** (`MetaCubeX/mihomo`) are independent open-source tools installed separately by the user.
-- **Antify** (`antifyapp.com`) is free closed-source macOS software; this repository ships configuration blueprints and checklists only and never bundles its binaries.
+- [`skills/machine-net-setup`](skills/machine-net-setup/SKILL.md): standalone setup on macOS, Linux, or Windows
+- [`skills/machine-net-troubleshoot`](skills/machine-net-troubleshoot/SKILL.md): diagnostic checklist for ProxyBridge, Antify, Tailscale, DNS, WebRTC, and SSH
+- [`skills/mesh-add-machine`](skills/mesh-add-machine/SKILL.md): add a 2nd/Nth machine to the optional SSH mesh
+
+---
+
+## Privacy & License
+
+- Pre-commit privacy check ([`bin/wnk-privacy-lint.py`](bin/wnk-privacy-lint.py) + [`githooks/pre-commit`](githooks/pre-commit)) blocks commits containing real public IPs, Tailscale domains, SSH keys, personal paths, or secrets.
+- Code and documentation are MIT licensed ([LICENSE](LICENSE)).
+- `mihomo` and `ProxyBridge` are third-party open-source tools installed separately; `Antify` is free closed-source macOS software (this repo only ships configuration templates and never bundles its binaries).
