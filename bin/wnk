@@ -16,8 +16,14 @@
 #   wnk lock-config <file> | unlock-config <file>
 set -euo pipefail
 
-BIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$BIN_DIR/.." && pwd)"
+SRC="${BASH_SOURCE[0]}"
+while [ -L "$SRC" ]; do
+  DIR="$(cd -P "$(dirname "$SRC")" && pwd)"
+  SRC="$(readlink "$SRC")"
+  [[ "$SRC" != /* ]] && SRC="$DIR/$SRC"
+done
+BIN_DIR="$(cd -P "$(dirname "$SRC")" && pwd)"
+REPO_ROOT="$(cd -P "$BIN_DIR/.." && pwd)"
 
 pick_python() {
   # Encoded lesson (macOS): prefer /usr/bin/python3 for system cert chain stability when available.

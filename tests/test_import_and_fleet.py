@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -199,6 +200,15 @@ rules:
         self.assertTrue(s["remote_bypass_ok"])
         self.assertTrue(s["ipv6_off"])
         self.assertEqual(s["alive_nodes"], 3)
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlink wrapper test")
+    def test_wnk_wrapper_resolves_symlink_target_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            link = Path(td) / "wnk"
+            os.symlink(REPO / "bin" / "wnk", link)
+            res = subprocess.run([str(link), "verify", "--help"], capture_output=True, text=True, timeout=10)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("--gate", res.stdout)
 
 
 if __name__ == "__main__":
