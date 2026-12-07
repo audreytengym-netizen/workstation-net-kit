@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import io
 import json
 import math
 import os
@@ -33,7 +34,8 @@ try:
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GLib, Gtk  # type: ignore
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # type: ignore
 except Exception as exc:  # pragma: no cover - depends on Linux desktop GTK3
     sys.stderr.write(
         "ward_widget.py requires GTK3 + Cairo (PyGObject), preinstalled on Ubuntu GNOME.\n"
@@ -508,6 +510,21 @@ def draw_mascot(
         ctx.show_text("!")
 
 
+def render_mascot_pixbuf(
+    size: int, mood: str, phase: float, is_petted: bool, is_blinking: bool
+) -> GdkPixbuf.Pixbuf:
+    """Render mascot to a Cairo ImageSurface and load via PixbufLoader (zero gi-cairo dependency)."""
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    ctx = cairo.Context(surface)
+    draw_mascot(ctx, float(size), float(size), mood, phase, is_petted, is_blinking)
+    buf = io.BytesIO()
+    surface.write_to_png(buf)
+    loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+    loader.write(buf.getvalue())
+    loader.close()
+    return loader.get_pixbuf()
+
+
 class LinuxWardWindow(Gtk.Window):
     def __init__(self, repo_dir: Path, config_path: Path, prefs_path: Path):
         super().__init__(title="workstation-net-kit")
@@ -553,14 +570,13 @@ class LinuxWardWindow(Gtk.Window):
         self.set_resizable(False)
         self.set_skip_taskbar_hint(True)
         self.set_keep_above(self.is_pinned)
-        self.connect("draw", self._on_window_draw)
         self.connect("destroy", Gtk.main_quit)
 
         self.root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(self.root_box)
 
-        self._pet_area: Gtk.DrawingArea | None = None
-        self._header_area: Gtk.DrawingArea | None = None
+        self._pet_img: Gtk.Image | None = None
+        self._header_img: Gtk.Image | None = None
         self._bubble_lbl: Gtk.Label | None = None
         self._pill_btn: Gtk.Button | None = None
         self._card_title: Gtk.Label | None = None
@@ -575,17 +591,10 @@ class LinuxWardWindow(Gtk.Window):
         self._rebuild_view()
         self._position_window(initial=True)
 
-        GLib.timeout_add(90, self._on_anim_tick)
+        GLib.timeout_add(120, self._on_anim_tick)
         self._reschedule_poll()
         self.trigger_refresh()
         self.trigger_doctor_refresh()
-
-    def _on_window_draw(self, _widget, ctx: cairo.Context) -> bool:
-        ctx.set_source_rgba(0.0, 0.0, 0.0, 0.0)
-        ctx.set_operator(cairo.OPERATOR_SOURCE)
-        ctx.paint()
-        ctx.set_operator(cairo.OPERATOR_OVER)
-        return False
 
     def _load_prefs(self) -> None:
         try:
@@ -650,15 +659,15 @@ class LinuxWardWindow(Gtk.Window):
         cc = hosts[0].get("expected_country", "") if hosts else ""
         return f"{ok}/{total} {cc}".strip() if cc else f"{ok}/{total} 全绿"
 
-    def _attach_pet_interactions(self, area: Gtk.DrawingArea) -> None:
-        area.add_events(
+    def _attach_pet_interactions(self, evbox: Gtk.EventBox) -> None:
+        evbox.add_events(
             Gdk.EventMask.BUTTON_PRESS_MASK
             | Gdk.EventMask.BUTTON_RELEASE_MASK
             | Gdk.EventMask.POINTER_MOTION_MASK
         )
-        area.connect("button-press-event", self._on_pet_press)
-        area.connect("motion-notify-event", self._on_pet_motion)
-        area.connect("button-release-event", self._on_pet_release)
+        evbox.connect("button-press-event", self._on_pet_press)
+        evbox.connect("motion-notify-event", self._on_pet_motion)
+        evbox.connect("button-release-event", self._on_pet_release)
 
     def _on_pet_press(self, _widget, ev) -> bool:
         if ev.button == 3:
@@ -719,8 +728,8 @@ class LinuxWardWindow(Gtk.Window):
     def _rebuild_view(self) -> None:
         for child in list(self.root_box.get_children()):
             self.root_box.remove(child)
-        self._pet_area = None
-        self._header_area = None
+        self._pet_img = None
+        self._header_img = None
 
         if self.is_pet_mode:
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -737,12 +746,14 @@ class LinuxWardWindow(Gtk.Window):
             self._bubble_lbl.set_no_show_all(True)
             box.pack_start(self._bubble_lbl, False, False, 0)
 
-            self._pet_area = Gtk.DrawingArea()
-            self._pet_area.set_size_request(118, 118)
-            self._pet_area.set_tooltip_text("点我摸头互动♡ · 拖拽移动位置 · 右键菜单")
-            self._pet_area.connect("draw", self._on_draw_mascot)
-            self._attach_pet_interactions(self._pet_area)
-            box.pack_start(self._pet_area, False, False, 0)
+            pet_ev = Gtk.EventBox()
+            pet_ev.set_visible_window(False)
+            pet_ev.set_tooltip_text("点我摸头互动♡ · 拖拽移动位置 · 右键菜单")
+            self._pet_img = Gtk.Image()
+            self._pet_img.set_size_request(118, 118)
+            pet_ev.add(self._pet_img)
+            self._attach_pet_interactions(pet_ev)
+            box.pack_start(pet_ev, False, False, 0)
 
             bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
             bar.set_halign(Gtk.Align.CENTER)
@@ -766,12 +777,14 @@ class LinuxWardWindow(Gtk.Window):
 
             # Header
             hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
-            self._header_area = Gtk.DrawingArea()
-            self._header_area.set_size_request(46, 46)
-            self._header_area.set_tooltip_text("摸摸结界喵♡")
-            self._header_area.connect("draw", self._on_draw_mascot)
-            self._attach_pet_interactions(self._header_area)
-            hdr.pack_start(self._header_area, False, False, 0)
+            hdr_pet_ev = Gtk.EventBox()
+            hdr_pet_ev.set_visible_window(False)
+            hdr_pet_ev.set_tooltip_text("摸摸结界喵♡")
+            self._header_img = Gtk.Image()
+            self._header_img.set_size_request(46, 46)
+            hdr_pet_ev.add(self._header_img)
+            self._attach_pet_interactions(hdr_pet_ev)
+            hdr.pack_start(hdr_pet_ev, False, False, 0)
 
             drag_ev = Gtk.EventBox()
             drag_ev.set_visible_window(False)
@@ -859,33 +872,26 @@ class LinuxWardWindow(Gtk.Window):
         self.show_all()
         self._update_ui()
 
-    def _on_draw_mascot(self, widget: Gtk.DrawingArea, ctx: cairo.Context) -> bool:
-        alloc = widget.get_allocation()
-        draw_mascot(
-            ctx,
-            float(alloc.width),
-            float(alloc.height),
-            self.current_mood(),
-            self.anim_phase,
-            self.is_petted,
-            self.is_blinking,
-        )
-        return False
+    def _refresh_mascot_image(self) -> None:
+        mood = self.current_mood()
+        if self._pet_img is not None:
+            pb = render_mascot_pixbuf(118, mood, self.anim_phase, self.is_petted, self.is_blinking)
+            self._pet_img.set_from_pixbuf(pb)
+        if self._header_img is not None:
+            pb = render_mascot_pixbuf(46, mood, self.anim_phase, self.is_petted, self.is_blinking)
+            self._header_img.set_from_pixbuf(pb)
 
     def _on_anim_tick(self) -> bool:
         if not self.get_visible():
             return True
-        self.anim_phase += 0.18
+        self.anim_phase += 0.22
         self.blink_ticks += 1
-        if self.blink_ticks == 44:
+        if self.blink_ticks == 34:
             self.is_blinking = True
-        elif self.blink_ticks >= 46:
+        elif self.blink_ticks >= 36:
             self.is_blinking = False
             self.blink_ticks = 0
-        if self._pet_area is not None:
-            self._pet_area.queue_draw()
-        if self._header_area is not None:
-            self._header_area.queue_draw()
+        self._refresh_mascot_image()
         return True
 
     def _reschedule_poll(self) -> None:
@@ -1140,9 +1146,10 @@ class LinuxWardWindow(Gtk.Window):
                     sc.add_class("wnk-pill-warn")
                 elif mood == "alert":
                     sc.add_class("wnk-pill-alert")
-            if self._pet_area is not None:
-                self._pet_area.queue_draw()
+            self._refresh_mascot_image()
             return
+
+        self._refresh_mascot_image()
 
         if self._card_title is not None:
             prefix = "结界全绿 · " if mood == "happy" else ("结界警戒 · " if mood == "alert" else "结界巡检 · ")

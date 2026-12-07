@@ -20,6 +20,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -151,6 +152,7 @@ def probe_remote_ssh(entry: dict, live: bool = False, timeout: float = 10.0) -> 
         verify_cmd = verify_cmd.replace("--offline", "--live")
     argv = [
         "ssh",
+        "-n",
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=4",
         "-o", "ServerAliveInterval=3",
@@ -159,20 +161,25 @@ def probe_remote_ssh(entry: dict, live: bool = False, timeout: float = 10.0) -> 
         verify_cmd,
     ]
     try:
-        res = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            encoding="utf-8",
-            errors="replace",
-            stdin=subprocess.DEVNULL,
-            creationflags=NO_WINDOW,
-        )
+        # Use TemporaryFile instead of PIPE to avoid Windows OpenSSH 9.5 + `Match exec`
+        # anonymous-pipe inheritance deadlocks while keeping CREATE_NO_WINDOW.
+        with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+            res = subprocess.run(
+                argv,
+                stdout=out_f,
+                stderr=err_f,
+                timeout=timeout,
+                stdin=subprocess.DEVNULL,
+                creationflags=NO_WINDOW,
+            )
+            out_f.seek(0)
+            err_f.seek(0)
+            out_raw = out_f.read().decode("utf-8", errors="replace")
+            err_raw = err_f.read().decode("utf-8", errors="replace")
         elapsed = int((time.monotonic() - t0) * 1000)
-        out = (res.stdout or "").strip()
+        out = out_raw.strip()
         if not out:
-            err = (res.stderr or "").strip().splitlines()[-1:] or [f"ssh exit {res.returncode}"]
+            err = err_raw.strip().splitlines()[-1:] or [f"ssh exit {res.returncode}"]
             return unreachable_host(host_id, name, f"ssh-unreachable: {err[0]}", elapsed)
         start = out.find("{")
         end = out.rfind("}")
