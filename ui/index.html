@@ -1,195 +1,314 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="atelier">
+<html lang="zh-CN" data-theme="bridge">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>workstation-net-kit · 结界小组件</title>
+  <title>workstation-net-kit · 舰桥守护台</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="widget-stage">
-    <aside class="widget" id="ward-widget" data-state="loading" aria-label="Network Ward Mini-Widget">
-      <header class="widget-bar">
+  <div class="stage">
+    <main class="console" id="ward-widget" data-state="loading" aria-label="Workstation Net Kit Bridge Console">
+      <!-- Top Bar -->
+      <header class="topbar">
         <div class="brand">
-          <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
-            <polygon points="14,2 25,8.2 25,19.8 14,26 3,19.8 3,8.2" fill="var(--accent-soft)" stroke="var(--ward-color)" stroke-width="1.8" />
-            <path d="M9.5 14.2 L12.8 17.5 L19 10.8" fill="none" stroke="var(--ward-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="22.2" cy="7.2" r="2.1" fill="var(--sakura)" />
-          </svg>
-          <div class="brand-copy">
-            <h1 class="brand-name">workstation-net-kit</h1>
+          <div class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 28 28" class="emblem-svg">
+              <polygon points="14,2 25,8.2 25,19.8 14,26 3,19.8 3,8.2" fill="var(--state-soft)" stroke="var(--state-color)" stroke-width="1.8" />
+              <path d="M9.6 14.3 L12.7 17.4 L18.8 10.9" fill="none" stroke="var(--state-color)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div class="brand-meta">
+            <div class="brand-title-row">
+              <h1 class="brand-name">workstation-net-kit</h1>
+              <span class="bridge-tag" data-i18n="bridgeTag">舰桥组件</span>
+            </div>
             <p id="val-machine" class="brand-host mono">—</p>
           </div>
         </div>
 
-        <div class="bar-actions" role="toolbar" aria-label="Widget actions">
-          <button id="btn-lang" class="icon-btn icon-btn-text" type="button" title="Switch ZH / EN" aria-label="Switch language">EN</button>
-          <button id="btn-theme" class="icon-btn" type="button" title="Toggle Atelier / Night theme" aria-label="Toggle theme">
-            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+        <div class="topbar-actions" role="toolbar" aria-label="Console actions">
+          <button id="btn-lang" class="tool-btn tool-btn-text" type="button" title="切换中英文 / Switch language">EN</button>
+          <button id="btn-theme" class="tool-btn" type="button" title="切换深色/浅色主题" aria-label="Toggle theme">
+            <svg class="ico ico-sun" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7" />
+              <path d="M10 2.2v2.1M10 15.7v2.1M2.2 10h2.1M15.7 10h2.1M4.5 4.5l1.5 1.5M14 14l1.5 1.5M15.5 4.5L14 6M6 14l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <svg class="ico ico-moon" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M15.6 12.7A6.4 6.4 0 0 1 7.3 4.4a6.4 6.4 0 1 0 8.3 8.3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
             </svg>
           </button>
-          <button id="btn-offline" class="icon-btn" type="button" title="Offline verify" aria-label="Refresh offline status">
+          <button id="btn-offline" class="tool-btn" type="button" title="刷新本地状态" aria-label="Refresh status">
             <svg class="ico" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </button>
-          <button id="btn-live" class="icon-btn icon-btn-accent" type="button" title="Live egress & fail-closed probe" aria-label="Run live egress probe">
-            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8" />
-              <path d="M3.6 10h12.8M10 3.6a9.4 9.4 0 0 1 0 12.8M10 3.6a9.4 9.4 0 0 0 0 12.8" fill="none" stroke="currentColor" stroke-width="1.4" />
+              <path d="M16.4 10a6.4 6.4 0 1 1-1.9-4.5M16.4 3.4v3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
         </div>
       </header>
 
+      <!-- Companion Hero Card -->
       <section class="hero" aria-live="polite">
-        <div class="operator-badge" aria-hidden="true">
-          <svg class="operator-svg" viewBox="0 0 120 120">
-            <defs>
-              <clipPath id="badge-hex">
-                <polygon points="60,6 108,33 108,87 60,114 12,87 12,33" />
-              </clipPath>
-            </defs>
-            <polygon points="60,6 108,33 108,87 60,114 12,87 12,33" fill="var(--surface-alt)" stroke="var(--ward-color)" stroke-width="2.2" />
-            <g clip-path="url(#badge-hex)">
-              <rect x="0" y="0" width="120" height="120" fill="var(--surface-alt)" />
-              <path d="M22 118 C25 88 40 77 60 77 C80 77 95 88 98 118" fill="var(--ink)" opacity="0.92" />
-              <path d="M44 79 L60 95 L76 79" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round" />
-              <path d="M51 86 L60 95 L69 86" fill="none" stroke="var(--sakura)" stroke-width="1.5" stroke-linejoin="round" />
-              <path d="M32 56 C32 30 44 20 60 20 C76 20 88 30 88 56 L92 86 C80 80 74 75 72 67 L48 67 C46 75 40 80 28 86 Z" fill="var(--hair)" />
-              <ellipse cx="60" cy="54" rx="17.5" ry="18.5" fill="var(--skin)" />
-              <path d="M40 49 C44 30 53 26 60 26 C69 26 78 32 80 49 C75 42 70 40 65 45 C62 39 56 38 52 45 C47 40 43 43 40 49 Z" fill="var(--hair)" />
-              <polygon points="71,33 80,30.5 77,38.5" fill="var(--accent)" />
-              <polygon points="75,39.5 82.5,38 79.5,44.5" fill="var(--sakura)" />
-              <g class="op-eyes-ok">
-                <path d="M48.5 51.5 Q53 49 57.5 51.5" fill="none" stroke="var(--ink)" stroke-width="1.7" stroke-linecap="round" />
-                <path d="M62.5 51.5 Q67 49 71.5 51.5" fill="none" stroke="var(--ink)" stroke-width="1.7" stroke-linecap="round" />
-                <ellipse cx="53" cy="55.5" rx="2.7" ry="3.3" fill="var(--ink)" />
-                <ellipse cx="67" cy="55.5" rx="2.7" ry="3.3" fill="var(--ink)" />
-                <ellipse cx="53" cy="56.7" rx="1.6" ry="1.4" fill="var(--accent)" />
-                <ellipse cx="67" cy="56.7" rx="1.6" ry="1.4" fill="var(--accent)" />
-                <circle cx="53.9" cy="54.1" r="1.05" fill="#ffffff" />
-                <circle cx="67.9" cy="54.1" r="1.05" fill="#ffffff" />
-                <path d="M56.5 63 Q60 66 63.5 63" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round" />
-              </g>
-              <g class="op-eyes-alert">
-                <path d="M48 49.5 L57 52" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" />
-                <path d="M72 49.5 L63 52" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" />
-                <ellipse cx="53" cy="56" rx="2.6" ry="3" fill="var(--ink)" />
-                <ellipse cx="67" cy="56" rx="2.6" ry="3" fill="var(--ink)" />
-                <ellipse cx="53" cy="57" rx="1.5" ry="1.2" fill="var(--danger)" />
-                <ellipse cx="67" cy="57" rx="1.5" ry="1.2" fill="var(--danger)" />
-                <circle cx="53.8" cy="54.7" r="0.95" fill="#ffffff" />
-                <circle cx="67.8" cy="54.7" r="0.95" fill="#ffffff" />
-                <path d="M57 64.5 Q60 62 63 64.5" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round" />
-              </g>
-              <ellipse cx="47.5" cy="59.5" rx="2.6" ry="1.2" fill="var(--sakura)" opacity="0.38" />
-              <ellipse cx="72.5" cy="59.5" rx="2.6" ry="1.2" fill="var(--sakura)" opacity="0.38" />
-            </g>
-            <g class="op-alert-badge">
-              <circle cx="98" cy="24" r="10.5" fill="var(--danger)" stroke="var(--surface)" stroke-width="2" />
-              <path d="M98 19 V25.2" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
-              <circle cx="98" cy="28.5" r="1.25" fill="#ffffff" />
-            </g>
-            <polygon points="60,11 103,35.5 103,84.5 60,109 17,84.5 17,35.5" fill="none" stroke="var(--ward-color)" stroke-width="1" stroke-dasharray="4 3" opacity="0.5" />
-          </svg>
-        </div>
+        <button id="btn-pet-cat" class="mascot-frame" type="button" title="点我摸摸头" aria-label="Pet the guardian cat">
+          <img id="mascot-img" class="mascot-img" src="/assets/cat-setup.jpg" alt="舰桥守护猫" width="96" height="96" />
+          <span class="mascot-ring" aria-hidden="true"></span>
+          <span id="pet-heart" class="pet-heart" aria-hidden="true">♡</span>
+        </button>
 
         <div class="hero-copy">
-          <div class="hero-top">
-            <h2 id="ward-title" class="hero-title">巡检单机结界中…</h2>
-            <span id="ward-stamp" class="stamp stamp-muted">CHECK</span>
+          <div class="hero-badges">
+            <span id="ward-stamp" class="state-pill state-pill-muted">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span id="ward-stamp-text">巡检中</span>
+            </span>
+            <span id="pet-bubble" class="pet-bubble" hidden></span>
           </div>
-          <p id="ward-dialogue" class="hero-line">正在读取本地分流端口、四段规则序、双栈路由与 60s 保险丝。</p>
+          <h2 id="ward-title" class="hero-title">正在连接本地舰桥…</h2>
+          <p id="ward-dialogue" class="hero-line">读取本地分流口、组件安装状态与防漏策略中。</p>
+
+          <div class="hero-cta-row">
+            <button id="btn-go-setup" class="btn-primary-sm" type="button" hidden>
+              <svg class="ico-sm" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M13.5 3.5a3.8 3.8 0 0 0-4.8 4.8L4 13a1.6 1.6 0 1 0 2.3 2.3l4.7-4.7a3.8 3.8 0 0 0 4.8-4.8l-2.1 2.1-1.6-.4-.4-1.6 2.1-2.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              </svg>
+              <span data-i18n="ctaGoSetup">去完成傻瓜配置</span>
+            </button>
+            <button id="btn-live" class="btn-ghost-sm" type="button" title="通过本机代理实测出口地区并检查断流防漏">
+              <svg class="ico-sm" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 10h3l2.2-5 3.2 10 2.3-5H17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span id="btn-live-label" data-i18n="btnLiveProbe">实网测速</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      <section id="issues-strip" class="alert-strip" hidden>
-        <div class="alert-head">
-          <span class="alert-label" data-i18n="issuesTitle">阻断项</span>
-          <span id="issues-count" class="pill pill-danger mono">0</span>
-        </div>
-        <ul id="issues-list" class="issues-list"></ul>
-      </section>
+      <!-- Primary 3-Tab Navigation -->
+      <nav class="nav-tabs" role="tablist" aria-label="Primary sections">
+        <button id="nav-overview" class="nav-tab is-active" type="button" role="tab" aria-selected="true" data-panel="overview">
+          <svg class="ico-nav" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 2.5 16.5 5.4v4.7c0 3.7-2.6 6.4-6.5 7.6-3.9-1.2-6.5-3.9-6.5-7.6V5.4L10 2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <span data-i18n="navOverview">守护总览</span>
+        </button>
+        <button id="nav-setup" class="nav-tab" type="button" role="tab" aria-selected="false" data-panel="setup">
+          <svg class="ico-nav" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 6h12M4 10h12M4 14h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            <circle cx="7" cy="6" r="1.7" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+            <circle cx="13" cy="10" r="1.7" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+            <circle cx="9" cy="14" r="1.7" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          <span data-i18n="navSetup">傻瓜配置</span>
+          <span id="nav-setup-badge" class="nav-badge nav-badge-muted mono">—</span>
+        </button>
+        <button id="nav-inspect" class="nav-tab" type="button" role="tab" aria-selected="false" data-panel="inspect">
+          <svg class="ico-nav" viewBox="0 0 20 20" aria-hidden="true">
+            <rect x="3.5" y="3" width="13" height="14" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <path d="M7 7.5h6M7 10.5h6M7 13.5h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <span data-i18n="navInspect">核验与配置</span>
+          <span id="nav-matrix-badge" class="nav-badge nav-badge-muted mono">—</span>
+        </button>
+      </nav>
 
-      <section id="empty-onboarding" class="onboard-strip" hidden>
-        <p class="onboard-desc" data-i18n="emptyDesc">本机尚未生成 machine.json，先运行任一条只读预览引导：</p>
-        <pre class="code-mini">./bootstrap/setup-macos.sh --name macbook
+      <!-- PANEL 1: OVERVIEW -->
+      <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="nav-overview">
+        <!-- Visual Traffic Pipeline -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="pipelineTitle">网络分流链路</span>
+            <span id="pipeline-badge" class="pill pill-muted mono">—</span>
+          </div>
+
+          <div class="pipeline" aria-label="Network split routing flow">
+            <div class="pipe-node" id="pipe-local">
+              <div class="pipe-icon">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <rect x="3" y="4" width="14" height="9.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M1.8 15.8h16.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+              </div>
+              <span class="pipe-label" data-i18n="pipeLocal">本机</span>
+              <span id="pipe-local-val" class="pipe-sub mono">0 TUN</span>
+            </div>
+
+            <div class="pipe-link" id="pipe-link-1" aria-hidden="true"></div>
+
+            <div class="pipe-node" id="pipe-proxy">
+              <div class="pipe-icon">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M4 6.5h9.5m0 0L11 4m2.5 2.5L11 9M16 13.5H6.5m0 0L9 11m-2.5 2.5L9 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <span class="pipe-label" data-i18n="pipeProxy">分流口</span>
+              <span id="pipe-proxy-val" class="pipe-sub mono">:7897</span>
+            </div>
+
+            <div class="pipe-link" id="pipe-link-2" aria-hidden="true"></div>
+
+            <div class="pipe-node" id="pipe-egress">
+              <div class="pipe-icon">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="6.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M3.4 10h13.2M10 3.2c2 2.2 2 11.4 0 13.6M10 3.2c-2 2.2-2 11.4 0 13.6" fill="none" stroke="currentColor" stroke-width="1.3" />
+                </svg>
+              </div>
+              <span class="pipe-label" data-i18n="pipeEgress">固定出口</span>
+              <span id="pipe-egress-val" class="pipe-sub mono">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Core 5-metric Telemetry Grid -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="telemetryTitle">核心运行指标</span>
+            <span id="mesh-mini-pill" class="pill pill-muted mono">单机模式</span>
+          </div>
+          <dl class="metric-list" aria-label="Core network status">
+            <div class="metric-row">
+              <dt><span id="dot-proxy" class="dot dot-muted"></span><span data-i18n="teleProxy">本机分流口</span></dt>
+              <dd id="val-proxy" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt><span id="dot-egress" class="dot dot-muted"></span><span data-i18n="teleEgress">固定主出口</span></dt>
+              <dd id="val-egress" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt><span id="dot-router" class="dot dot-muted"></span><span data-i18n="teleRouter">按应用透明代理</span></dt>
+              <dd id="val-router" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt><span id="dot-ts" class="dot dot-muted"></span><span data-i18n="teleTailscale">Tailscale 直连</span></dt>
+              <dd id="val-tailscale" class="mono">—</dd>
+            </div>
+            <div class="metric-row">
+              <dt><span id="dot-fuse" class="dot dot-muted"></span><span data-i18n="teleFuse">60 秒防锁死保险丝</span></dt>
+              <dd id="val-fuse" class="mono">—</dd>
+            </div>
+            <div id="row-live" class="metric-row" hidden>
+              <dt><span id="dot-live" class="dot dot-muted"></span><span data-i18n="teleLive">在线实测结果</span></dt>
+              <dd id="val-live" class="mono">—</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Contextual Onboarding Banner (shown when machine.json missing) -->
+        <section id="empty-onboarding" class="notice-card notice-setup" hidden>
+          <div class="notice-head">
+            <span class="notice-title" data-i18n="emptyTitle">尚未初始化本机配置</span>
+            <span class="pill pill-warn mono">STEP 0</span>
+          </div>
+          <p class="notice-desc" data-i18n="emptyDesc">本机还没有 machine.json，可以直接点「傻瓜配置」一键初始化，或运行引导脚本：</p>
+          <pre class="code-mini">./bootstrap/setup-macos.sh --name macbook
 ./bootstrap/setup-linux.sh --name linux-box
 .\bootstrap\setup-windows.ps1 -Name win-pc</pre>
+        </section>
+
+        <!-- Contextual Issues / Todo Strip -->
+        <section id="issues-strip" class="notice-card notice-alert" hidden>
+          <div class="notice-head">
+            <span id="issues-label" class="notice-title" data-i18n="issuesTitle">待处理项</span>
+            <span id="issues-count" class="pill pill-danger mono">0</span>
+          </div>
+          <ul id="issues-list" class="issues-list"></ul>
+        </section>
       </section>
 
-      <dl class="hud-rows" aria-label="Core network status">
-        <div class="hud-row">
-          <dt><span id="dot-proxy" class="dot dot-muted"></span><span data-i18n="teleProxy">本机分流口</span></dt>
-          <dd id="val-proxy" class="mono">—</dd>
-        </div>
-        <div class="hud-row">
-          <dt><span id="dot-egress" class="dot dot-muted"></span><span data-i18n="teleEgress">固定主出口</span></dt>
-          <dd id="val-egress" class="mono">—</dd>
-        </div>
-        <div class="hud-row">
-          <dt><span id="dot-router" class="dot dot-muted"></span><span data-i18n="teleRouter">按应用透明代理</span></dt>
-          <dd id="val-router" class="mono">—</dd>
-        </div>
-        <div class="hud-row">
-          <dt><span id="dot-ts" class="dot dot-muted"></span><span data-i18n="teleTailscale">Tailscale</span></dt>
-          <dd id="val-tailscale" class="mono">—</dd>
-        </div>
-        <div class="hud-row">
-          <dt><span id="dot-fuse" class="dot dot-muted"></span><span data-i18n="teleFuse">60s 保险丝</span></dt>
-          <dd id="val-fuse" class="mono">—</dd>
-        </div>
-        <div id="row-live" class="hud-row" hidden>
-          <dt><span id="dot-live" class="dot dot-muted"></span><span data-i18n="teleLive">在线实测</span></dt>
-          <dd id="val-live" class="mono">—</dd>
-        </div>
-      </dl>
-
-      <details id="drawer-setup" class="drawer">
-        <summary class="drawer-head">
-          <span class="drawer-title" data-i18n="setupTitle">环境安装 &amp; 本地 VPS 设置</span>
-          <span id="setup-summary" class="pill pill-muted mono">—</span>
-        </summary>
-        <div class="drawer-body">
-          <ul id="doctor-list" class="check-list"></ul>
-          <p id="setup-msg" class="setup-msg" hidden></p>
-          <form id="vps-form" class="vps-form">
-            <p class="form-head" data-i18n="vpsFormTitle">填写本机 VPS 节点（只写本机 0600 文件，不进 Git）</p>
-            <div class="form-row">
-              <select id="vps-proto" aria-label="Protocol">
-                <option value="hysteria2">Hysteria2</option>
-                <option value="vless">VLESS (Reality/TLS)</option>
-                <option value="ss">Shadowsocks</option>
-              </select>
-              <input id="vps-port" type="number" value="443" min="1" max="65535" placeholder="Port" />
-              <input id="vps-cc" type="text" value="US" maxlength="2" placeholder="US" />
+      <!-- PANEL 2: GUIDED SETUP (FOOLPROOF VPS & ENV WIZARD) -->
+      <section id="panel-setup" class="panel" role="tabpanel" aria-labelledby="nav-setup" hidden>
+        <!-- Step 1: Environment Doctor & One-click Install -->
+        <div class="card">
+          <div class="card-head">
+            <div class="step-heading">
+              <span class="step-num mono">01</span>
+              <span class="card-title" data-i18n="stepEnvTitle">检查并安装必需组件</span>
             </div>
-            <input id="vps-server" type="text" placeholder="主 VPS 域名或 IP（必填）" required />
-            <input id="vps-cred" type="password" placeholder="密码 / UUID（仅存本机）" required />
-            <input id="vps-sni" type="text" placeholder="SNI 域名（可选，默认同服务器）" />
-            <button id="btn-save-vps" class="btn-full" type="submit" data-i18n="btnSaveVps">保存本机节点并渲染预览</button>
+            <span id="setup-summary" class="pill pill-muted mono">—</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="setup-progress-fill" class="progress-fill"></div>
+          </div>
+          <p id="setup-msg" class="setup-msg" hidden></p>
+          <ul id="doctor-list" class="check-list"></ul>
+        </div>
+
+        <!-- Step 2: Local VPS Node Form -->
+        <div class="card">
+          <div class="card-head">
+            <div class="step-heading">
+              <span class="step-num mono">02</span>
+              <span class="card-title" data-i18n="stepVpsTitle">填写你的 VPS 节点</span>
+            </div>
+            <span class="pill pill-ok mono">0600 本机</span>
+          </div>
+          <p class="card-sub" data-i18n="vpsFormSub">节点与密码仅保存在本机 0600 权限文件，绝不进 Git、不发往外部。</p>
+
+          <form id="vps-form" class="vps-form">
+            <div class="form-grid-3">
+              <label class="field">
+                <span class="field-label" data-i18n="lblProto">协议</span>
+                <select id="vps-proto" aria-label="Protocol">
+                  <option value="hysteria2">Hysteria2</option>
+                  <option value="vless">VLESS</option>
+                  <option value="ss">Shadowsocks</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="lblPort">端口</span>
+                <input id="vps-port" type="number" value="443" min="1" max="65535" placeholder="443" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="lblCountry">出口地区</span>
+                <input id="vps-cc" type="text" value="US" maxlength="2" placeholder="US" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label" data-i18n="lblServer">主 VPS 域名或 IP（必填）</span>
+              <input id="vps-server" type="text" placeholder="例如：edge.example.com" required />
+            </label>
+
+            <label class="field">
+              <span class="field-label" data-i18n="lblCred">密码 / UUID（仅存本机）</span>
+              <div class="input-with-btn">
+                <input id="vps-cred" type="password" placeholder="粘贴节点密码或 UUID" required />
+                <button id="btn-toggle-cred" class="input-eye-btn" type="button" title="显示/隐藏密码" aria-label="Toggle password visibility">
+                  <svg class="ico-sm" viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M2.2 10s2.8-5 7.8-5 7.8 5 7.8 5-2.8 5-7.8 5-7.8-5-7.8-5Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    <circle cx="10" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                  </svg>
+                </button>
+              </div>
+            </label>
+
+            <label class="field">
+              <span class="field-label" data-i18n="lblSni">SNI 域名（可选，默认同服务器）</span>
+              <input id="vps-sni" type="text" placeholder="留空则自动使用上面的服务器域名" />
+            </label>
+
+            <button id="btn-save-vps" class="btn-primary-full" type="submit" data-i18n="btnSaveVps">保存本机节点并生成配置</button>
           </form>
         </div>
-      </details>
+      </section>
 
-      <details id="drawer-matrix" class="drawer">
-        <summary class="drawer-head">
-          <span class="drawer-title" data-i18n="hygieneTitle">结界核验明细</span>
-          <span id="matrix-summary" class="pill pill-muted mono">—</span>
-        </summary>
-        <div class="drawer-body">
+      <!-- PANEL 3: ANTI-LEAK MATRIX & CONFIG PREVIEW -->
+      <section id="panel-inspect" class="panel" role="tabpanel" aria-labelledby="nav-inspect" hidden>
+        <!-- Anti-Leak Hygiene Matrix (retains id="drawer-matrix" for compatibility) -->
+        <div id="drawer-matrix" class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="hygieneTitle">8 项防漏核验明细</span>
+            <span id="matrix-summary" class="pill pill-muted mono">—</span>
+          </div>
           <ul id="hygiene-list" class="check-list"></ul>
         </div>
-      </details>
 
-      <details id="drawer-preview" class="drawer">
-        <summary class="drawer-head">
-          <span class="drawer-title" data-i18n="previewTitle">脱敏配置 &amp; Layer 2</span>
-          <span id="mesh-badge" class="pill pill-muted mono">Standalone</span>
-        </summary>
-        <div class="drawer-body">
+        <!-- Redacted Config Preview & Layer 2 Mesh (retains id="drawer-preview" for compatibility) -->
+        <div id="drawer-preview" class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="previewTitle">脱敏配置预览 &amp; 多机互联</span>
+            <span id="mesh-badge" class="pill pill-muted mono">Standalone</span>
+          </div>
+
           <div class="preview-bar">
             <div class="tab-strip" role="tablist" aria-label="Config template preview">
               <button class="tab is-active" type="button" role="tab" aria-selected="true" data-target="mihomo">mihomo</button>
@@ -201,29 +320,30 @@
             <button id="btn-copy-preview" class="mini-action" type="button" data-i18n="btnCopy">复制</button>
           </div>
           <p id="preview-meta" class="preview-meta mono">—</p>
-          <pre id="preview-code" class="code-scroll">展开后自动渲染脱敏配置…</pre>
+          <pre id="preview-code" class="code-scroll">正在读取脱敏配置预览…</pre>
 
           <div class="mesh-box">
             <p id="mesh-content" class="mesh-note"></p>
             <div class="cmd-strip mono">
-              <code>wnk plan</code>
-              <code>wnk apply --fuse 60</code>
-              <code>wnk recover-if-expired</code>
+              <button class="cmd-chip" type="button" data-copy="wnk plan">wnk plan</button>
+              <button class="cmd-chip" type="button" data-copy="wnk apply --fuse 60">wnk apply --fuse 60</button>
+              <button class="cmd-chip" type="button" data-copy="wnk recover-if-expired">wnk recover-if-expired</button>
             </div>
           </div>
         </div>
-      </details>
+      </section>
 
-      <footer class="widget-foot mono">
+      <!-- Footer -->
+      <footer class="foot mono">
         <span id="poll-meta">—</span>
-        <span>127.0.0.1 · single</span>
+        <span data-i18n="footLocal">仅监听 127.0.0.1 · 离线本地</span>
       </footer>
-    </aside>
+    </main>
   </div>
 
   <noscript>
     <div class="noscript-box">
-      JavaScript disabled. Run <code>wnk verify --pretty</code> in terminal.
+      JavaScript 已关闭，请在终端运行 <code>wnk verify --pretty</code>。
     </div>
   </noscript>
 
